@@ -1,0 +1,56 @@
+<?php
+require __DIR__ . '/../inc/boot.php';
+require __DIR__ . '/../inc/images.php';
+require_admin();
+
+$n = db()->query(
+    'SELECT (SELECT COUNT(*) FROM characters) AS chars,
+            (SELECT COUNT(*) FROM images) AS imgs,
+            (SELECT COUNT(*) FROM stories) AS stories,
+            (SELECT COUNT(*) FROM images i WHERE NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id)) AS untagged,
+            (SELECT COUNT(*) FROM characters WHERE portrait_id IS NULL) AS nopic,
+            (SELECT COUNT(*) FROM characters WHERE sheet_url = \'\') AS nosheet'
+)->fetch();
+
+$upDir = ROOT . '/uploads';
+$checks = [
+    ['GD 圖片擴充（產生縮圖）', function_exists('imagecreatefromstring'), '沒有 GD 時不會產生縮圖，列表頁會直接載入原圖，較慢'],
+    ['WebP 縮圖支援', function_exists('imagewebp'), '沒有時，WebP 圖片的縮圖會存成 PNG，不影響使用'],
+    ['curl 擴充（網址下載圖片）', function_exists('curl_init'), '沒有時只能用上傳檔案，或把網址存成外部連結'],
+    ['curl 憑證檔', ca_bundle() !== '' || ini_get('curl.cainfo') !== '', '找不到時，https 網址下載可能失敗（錯誤 60），需在 php.ini 設定 curl.cainfo'],
+    ['uploads 資料夾可寫入', is_dir($upDir) && is_writable($upDir), '請確認 ' . $upDir . ' 存在且可寫入'],
+];
+
+page_head('總覽', ['admin' => true, 'active' => 'dash']);
+?>
+<h1>總覽</h1>
+<div class="stats">
+  <div><b><?= (int)$n['chars'] ?></b><span>角色</span></div>
+  <div><b><?= (int)$n['imgs'] ?></b><span>圖片</span></div>
+  <div><b><?= (int)$n['stories'] ?></b><span>故事</span></div>
+  <div><b><?= (int)$n['untagged'] ?></b><span>未標記角色的圖片</span><?php if ($n['untagged']): ?><a href="<?= h(url('admin/images.php?c=none')) ?>">去整理 ›</a><?php endif; ?></div>
+  <div><b><?= (int)$n['nopic'] ?></b><span>還沒有立繪的角色</span></div>
+  <div><b><?= (int)$n['nosheet'] ?></b><span>還沒填角色卡連結</span></div>
+</div>
+
+<h2>快速開始</h2>
+<ol class="steps">
+  <li><a href="<?= h(url('admin/import.php')) ?>">匯入角色</a>：把「角色名 + 角色卡連結」整批貼上</li>
+  <li><a href="<?= h(url('admin/add.php')) ?>">新增圖片</a>：拖曳上傳或貼網址，同時指定這批圖是哪些角色</li>
+  <li><a href="<?= h(url('admin/images.php?c=none')) ?>">整理圖片</a>：勾選多張圖，一次加上或移除角色</li>
+  <li><a href="<?= h(url('admin/import_stories.php')) ?>">匯入故事</a>：貼上「標題、連結、角色」，或到<a href="<?= h(url('admin/story.php')) ?>">故事</a>頁手動新增</li>
+</ol>
+
+<h2>環境檢查</h2>
+<table class="tbl">
+  <?php foreach ($checks as $c): ?>
+    <tr><td><?= h($c[0]) ?></td><td><?= $c[1] ? '<span class="ok">正常</span>' : '<span class="bad">需注意</span>' ?></td><td class="dim"><?= $c[1] ? '' : h($c[2]) ?></td></tr>
+  <?php endforeach; ?>
+  <tr><td>單檔上傳上限</td><td><?= h(ini_get('upload_max_filesize')) ?></td><td class="dim">單次請求上限 <?= h(ini_get('post_max_size')) ?>；超過時改用網址匯入，或調高 php.ini 的 upload_max_filesize 與 post_max_size</td></tr>
+</table>
+
+<h2>備份提醒</h2>
+<p>想把圖片與資料帶走，可以用<a href="<?= h(url('admin/export.php')) ?>">匯出</a>（依角色分資料夾的 .zip）。</p>
+<p>資料庫 <code>trpg_archive</code> 與圖片資料夾要分開備份，只備份 .sql 不包含圖片檔。上傳的圖片都在：</p>
+<p><code><?= h($upDir) ?></code></p>
+<?php page_foot(); ?>

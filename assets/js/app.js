@@ -1,0 +1,490 @@
+/* 前台共用：搜尋與 PL 篩選、篩選自動送出、圖片燈箱 */
+(function () {
+  'use strict';
+
+  // 依 data-q（文字）與 data-pl（PL 編號，逗號分隔）即時過濾角色牆、後台角色表
+  var q = document.getElementById('q');
+  var bar = document.getElementById('plbar');
+  var items = [].slice.call(document.querySelectorAll('[data-q]'));
+  if (items.length && (q || bar)) {
+    var noHit = document.getElementById('noHit');
+    var plSel = '', noPicOn = false;
+    var apply = function () {
+      var s = q ? q.value.trim().toLowerCase() : '', n = 0;
+      items.forEach(function (el) {
+        var hit = (!s || el.getAttribute('data-q').indexOf(s) > -1) && matchPl(el) && (!noPicOn || el.getAttribute('data-nopic') === '1');
+        el.hidden = !hit;
+        if (hit) n++;
+      });
+      if (noHit) noHit.hidden = n > 0;
+    };
+    var matchPl = function (el) {
+      if (!plSel) return true;
+      var v = el.getAttribute('data-pl') || '';
+      if (plSel === 'none') return v === '';
+      return (',' + v + ',').indexOf(',' + plSel + ',') > -1;
+    };
+    if (q) q.addEventListener('input', apply);
+    if (bar) {
+      var picChip = bar.querySelector('[data-nopic]');
+      if (picChip) picChip.addEventListener('click', function () {
+        noPicOn = !noPicOn;
+        picChip.classList.toggle('on', noPicOn);
+        apply();
+      });
+      var chips = [].slice.call(bar.querySelectorAll('[data-pl]'));
+      var plKey = 'plTab:' + location.pathname;   // 前台角色牆與後台角色表各記各的
+      var pick = function (val, save) {
+        plSel = val;
+        if (save) { try { localStorage.setItem(plKey, val); } catch (e) { /* 忽略 */ } }
+        chips.forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-pl') === val); });
+        apply();
+      };
+      chips.forEach(function (c) {
+        c.addEventListener('click', function () {
+          var v = c.getAttribute('data-pl');
+          pick(plSel === v ? '' : v, true);   // 再點一次同一個就取消
+        });
+      });
+      var m = location.search.match(/[?&]pl=(\d+|none)/);
+      var want = m ? m[1] : '';
+      if (!m) { try { want = localStorage.getItem(plKey) || ''; } catch (e) { /* 忽略 */ } }
+      // 記住的 PL 若已被刪除或改名，就當作沒記過，不要把畫面篩成空白
+      if (want && chips.some(function (c) { return c.getAttribute('data-pl') === want; })) pick(want, false);
+    }
+  }
+
+  // 角色牆的顯示方式：大卡片／小圖示／一行一位，記住上次的選擇
+  var vsw = document.getElementById('viewsw'), grid = document.getElementById('cards');
+  if (vsw && grid) {
+    var setView = function (v, save) {
+      grid.classList.remove('v-small', 'v-list');
+      if (v) grid.classList.add('v-' + v);
+      [].forEach.call(vsw.querySelectorAll('[data-view]'), function (b) { b.classList.toggle('on', b.getAttribute('data-view') === v); });
+      if (save) { try { localStorage.setItem('wallView', v); } catch (e) {} }
+    };
+    var saved = '';
+    try { saved = localStorage.getItem('wallView') || ''; } catch (e) {}
+    setView(saved === 'small' || saved === 'list' ? saved : '', false);
+    vsw.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-view]');
+      if (b) setView(b.getAttribute('data-view'), true);
+    });
+  }
+
+  // 影片卡片：點縮圖才載入 YouTube 播放器（youtube-nocookie），平常只有一張縮圖
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('.vthumb');
+    if (!t || t.querySelector('iframe')) return;
+    var id = t.getAttribute('data-yt'); if (!id) return;
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&rel=0';
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.title = 'YouTube 影片';
+    t.textContent = ''; t.classList.add('playing'); t.appendChild(f);
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('vthumb')) { e.preventDefault(); e.target.click(); }
+  });
+
+  // 角色牆排序：自訂順序（後台的排序值）／圖片數／最近有新圖／最新加入／名稱／PL，記住上次的選擇
+  var sortSel = document.getElementById('sortSel');
+  if (sortSel && grid) {
+    var num = function (el, k) { return parseInt(el.getAttribute('data-' + k), 10) || 0; };
+    var str = function (el, k) { return el.getAttribute('data-' + k) || ''; };
+    var cmps = {
+      '': function (a, b) { return num(a, 'ord') - num(b, 'ord'); },
+      imgs: function (a, b) { return num(b, 'imgs') - num(a, 'imgs'); },
+      recent: function (a, b) { return num(b, 'last') - num(a, 'last'); },
+      newest: function (a, b) { return num(b, 'id') - num(a, 'id'); },
+      name: function (a, b) { return str(a, 'name').localeCompare(str(b, 'name'), 'zh-Hant'); },
+      pl: function (a, b) {
+        var x = str(a, 'plname'), y = str(b, 'plname');
+        if (!x !== !y) return x ? -1 : 1;            // 沒有 PL 的放最後
+        return x.localeCompare(y, 'zh-Hant');
+      }
+    };
+    var applySort = function (v, save) {
+      var f = cmps[v] || cmps[''];
+      var items = [].slice.call(grid.children).map(function (el, i) { return { el: el, i: i }; });
+      items.sort(function (a, b) { return f(a.el, b.el) || num(a.el, 'ord') - num(b.el, 'ord'); });   // 同分時維持自訂順序
+      items.forEach(function (t) { grid.appendChild(t.el); });
+      sortSel.value = v;
+      if (save) { try { localStorage.setItem('wallSort', v); } catch (e) {} }
+    };
+    var sv = ''; try { sv = localStorage.getItem('wallSort') || ''; } catch (e) {}
+    if (!cmps.hasOwnProperty(sv)) sv = '';
+    if (sv) applySort(sv, false);
+    sortSel.addEventListener('change', function () { applySort(sortSel.value, true); });
+  }
+
+  // 圖片篩選的「複數角色」：可以選好幾位角色，預設找「同時出現在同一張圖」的圖片，也可以改成「任一位出現」
+  [].forEach.call(document.querySelectorAll('.filters select[name=c][data-multi]'), function (sel) {
+    var form = sel.form, opts = [].slice.call(sel.options).filter(function (o) { return o.value !== ''; });
+    var byVal = {}, byText = {};
+    opts.forEach(function (o) { byVal[o.value] = o; byText[o.text] = o; });
+    var chosen = (sel.getAttribute('data-selected') || '').split(',').filter(function (x) { return x && byVal[x]; });
+    var rec = []; try { rec = JSON.parse(localStorage.getItem('recentChars') || '[]'); } catch (e) { /* 忽略 */ }
+    var wrap = document.createElement('span'); wrap.className = 'cmulti';
+    var hid = document.createElement('input'); hid.type = 'hidden'; hid.name = 'c';
+    var chips = document.createElement('span'); chips.className = 'cm-chips';
+    var inp = document.createElement('input'); inp.type = 'search'; inp.className = 'combo'; inp.autocomplete = 'off';
+    var dl = document.createElement('datalist'); dl.id = 'cmList' + Math.random().toString(36).slice(2, 7); inp.setAttribute('list', dl.id);
+    var mode = document.createElement('select'); mode.name = 'cm'; mode.className = 'cm-mode';
+    [['all', '同時出現'], ['any', '任一出現']].forEach(function (m) { var o = document.createElement('option'); o.value = m[0]; o.textContent = m[1]; if (sel.getAttribute('data-mode') === m[0]) o.selected = true; mode.appendChild(o); });
+    var rank = function (o) { var i = rec.indexOf(parseInt(o.value, 10)); return i < 0 ? 1e6 : i; };
+    opts.map(function (o, i) { return { o: o, r: o.value === 'none' ? -1 : rank(o), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; }).forEach(function (x) {
+      var d = document.createElement('option'); d.value = x.o.text;
+      var sub = x.o.getAttribute('data-sub') || ''; if (sub) d.label = sub + '　' + x.o.text;
+      dl.appendChild(d);
+    });
+    var dirty = false;
+    function render() {
+      hid.value = chosen.join(',');
+      chips.textContent = '';
+      chosen.forEach(function (v) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip on'; b.textContent = byVal[v].text + ' ×';
+        b.onclick = function () { chosen = chosen.filter(function (x) { return x !== v; }); dirty = true; render(); };
+        chips.appendChild(b);
+      });
+      var real = chosen.filter(function (v) { return v !== 'none'; });
+      mode.style.display = real.length > 1 ? '' : 'none';
+      inp.placeholder = chosen.length ? '再加一位角色…' : '角色（可輸入名稱或別名，可選多位）';
+      var sb = form && form.querySelector('button:not([type]), button[type=submit]');
+      if (sb) sb.classList.toggle('primary', dirty);
+    }
+    function add(text) {
+      var o = byText[text]; if (!o) return false;
+      if (o.value === 'none') chosen = ['none'];
+      else if (chosen.indexOf(o.value) < 0) chosen = chosen.filter(function (x) { return x !== 'none'; }).concat(o.value);
+      inp.value = ''; dirty = true; render(); return true;
+    }
+    inp.addEventListener('change', function () { var t = inp.value.trim(); if (t) add(t); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var t = inp.value.trim();
+      if (t === '') { return; }   // 空欄位按 Enter：照原本的表單行為送出搜尋
+      e.preventDefault();
+      if (add(t)) return;
+      var low = t.toLowerCase(), first = null;
+      Object.keys(byText).some(function (k) { var hay = (k + ' ' + (byText[k].getAttribute('data-sub') || '')).toLowerCase(); if (hay.indexOf(low) > -1) { first = k; return true; } return false; });
+      if (first) add(first);
+    });
+    mode.addEventListener('change', function () { form.submit(); });
+    sel.removeAttribute('name'); sel.style.display = 'none'; sel.disabled = true;
+    wrap.appendChild(hid); wrap.appendChild(chips); wrap.appendChild(inp); wrap.appendChild(dl); wrap.appendChild(mode);
+    sel.parentNode.insertBefore(wrap, sel);
+    render();
+  });
+
+  // 篩選列的角色下拉選單角色一多就很難挑：改成可輸入搜尋的欄位（原本的 select 仍在，負責送出表單）。
+  // 候選清單把最近選過的角色排在前面；清空欄位再按 Enter 就是「全部角色」。
+  [].forEach.call(document.querySelectorAll('.filters select[name=c]:not([data-multi])'), function (sel) {
+    if (sel.options.length < 12) return;   // 角色少的時候維持原本的下拉選單
+    var opts = [].slice.call(sel.options), byText = {};
+    var rec = []; try { rec = JSON.parse(localStorage.getItem('recentChars') || '[]'); } catch (e) { /* 忽略 */ }
+    var inp = document.createElement('input'), dl = document.createElement('datalist');
+    dl.id = 'cList' + Math.random().toString(36).slice(2, 7);
+    inp.type = 'search'; inp.className = 'combo'; inp.setAttribute('list', dl.id); inp.autocomplete = 'off';
+    inp.placeholder = '角色（可輸入名稱或別名）';
+    var rank = function (o) { var i = rec.indexOf(parseInt(o.value, 10)); return i < 0 ? 1e6 : i; };
+    opts.filter(function (o) { return o.value !== ''; }).map(function (o, i) { return { o: o, r: rank(o), i: i }; })
+      .sort(function (a, b) { return a.r - b.r || a.i - b.i; })
+      .forEach(function (x) {
+        byText[x.o.text] = x.o;
+        var d = document.createElement('option'); d.value = x.o.text;
+        var sub = x.o.getAttribute('data-sub') || '';
+        if (sub) d.label = sub + '　' + x.o.text;   // 別名放進 label：瀏覽器比對輸入文字時會一併比對別名
+        dl.appendChild(d);
+      });
+    var cur = sel.options[sel.selectedIndex];
+    inp.value = cur && cur.value !== '' ? cur.text : '';
+    var commit = function () {
+      var t = inp.value.trim(), hit = t === '' ? opts[0] : byText[t];
+      if (!hit) return;   // 還在輸入、尚未完整對應到某個角色：先不送出
+      if (sel.value !== hit.value) { sel.value = hit.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    inp.addEventListener('change', commit);
+    inp.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var t = inp.value.trim();
+      if (t === '' || byText[t]) { e.preventDefault(); commit(); return; }
+      // 打了一部分文字就按 Enter：選第一個符合的角色
+      var low = t.toLowerCase(), first = null;
+      Object.keys(byText).some(function (k) {
+        var hay = (k + ' ' + (byText[k].getAttribute('data-sub') || '')).toLowerCase();
+        if (hay.indexOf(low) > -1) { first = k; return true; }
+        return false;
+      });
+      if (first) { e.preventDefault(); inp.value = first; commit(); }
+    });
+    sel.style.display = 'none';
+    sel.parentNode.insertBefore(inp, sel);
+    sel.parentNode.insertBefore(dl, sel);
+  });
+
+  // 「模糊 NSFW」開關：記在這個瀏覽器，預設開啟（實際模糊由 CSS 依 <html data-blur> 決定）
+  [].forEach.call(document.querySelectorAll('[data-nsfw-toggle]'), function (cb) {
+    cb.checked = document.documentElement.getAttribute('data-blur') !== 'off';
+    cb.addEventListener('change', function () {
+      if (cb.checked) document.documentElement.removeAttribute('data-blur'); else document.documentElement.setAttribute('data-blur', 'off');
+      try { localStorage.setItem('nsfwBlur', cb.checked ? '1' : '0'); } catch (e) { /* 忽略 */ }
+      [].forEach.call(document.querySelectorAll('[data-nsfw-toggle]'), function (o) { o.checked = cb.checked; });
+    });
+  });
+
+  // 「滑過不顯示」：勾選後 NSFW 縮圖滑鼠移上去也維持模糊
+  [].forEach.call(document.querySelectorAll('[data-nsfw-nohover]'), function (cb) {
+    cb.checked = document.documentElement.getAttribute('data-hover') === 'off';
+    cb.addEventListener('change', function () {
+      if (cb.checked) document.documentElement.setAttribute('data-hover', 'off'); else document.documentElement.removeAttribute('data-hover');
+      try { localStorage.setItem('nsfwNoHover', cb.checked ? '1' : '0'); } catch (e) { /* 忽略 */ }
+      [].forEach.call(document.querySelectorAll('[data-nsfw-nohover]'), function (o) { o.checked = cb.checked; });
+    });
+  });
+
+  // 圖庫：檢視方式（瀑布流／方格／大圖／小圖）與「依劇本分組」
+  var gv = document.getElementById('gview');
+  if (gv) {
+    var setG = function (v, save) {
+      [].forEach.call(document.querySelectorAll('.gv'), function (m) {
+        m.classList.remove('g-square', 'g-big', 'g-mini');
+        if (v) m.classList.add('g-' + v);
+      });
+      [].forEach.call(gv.querySelectorAll('[data-view]'), function (b) { b.classList.toggle('on', b.getAttribute('data-view') === v); });
+      if (save) { try { localStorage.setItem('galView', v); } catch (e) {} }
+    };
+    var sg = '';
+    try { sg = localStorage.getItem('galView') || ''; } catch (e) {}
+    setG(['square', 'big', 'mini'].indexOf(sg) >= 0 ? sg : '', false);
+    gv.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-view]');
+      if (b) setG(b.getAttribute('data-view'), true);
+    });
+    var gs = document.getElementById('groupSc');
+    if (gs) gs.addEventListener('change', function () {
+      var u = new URL(location.href);
+      u.searchParams.delete('page');
+      if (gs.checked) u.searchParams.set('g', 'sc'); else u.searchParams.delete('g');
+      location.href = u.toString();
+    });
+  }
+
+  // 亮／暗模式：預設跟隨系統，按按鈕後記住自己的選擇
+  var tb = document.getElementById('themeBtn');
+  if (tb) tb.addEventListener('click', function () {
+    var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (e) {}
+  });
+
+  // BGM：播放指令交給外殼頁（player.php）的浮動播放器，換頁音樂不會中斷
+  (function () {
+    function item(row) { try { return JSON.parse(row.getAttribute('data-bgm')); } catch (e) { return null; } }
+    function all() { var box = document.querySelector('[data-bgm-list]'); return box ? [].slice.call(box.querySelectorAll('.bgm-row')) : []; }
+    function send(msg) {
+      if (window.parent === window) return false;
+      msg.src = 'bgm'; window.parent.postMessage(msg, location.origin); return true;
+    }
+    function ack(btn, text) { var o = btn.textContent; btn.textContent = text; setTimeout(function () { btn.textContent = o; }, 1200); }
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('[data-bgm-act],[data-bgm-all]') : null;
+      if (!a) return;
+      e.preventDefault();
+      var rows, list;
+      if (a.getAttribute('data-bgm-act')) {
+        var row = a.closest('.bgm-row'); rows = all(); list = rows.map(item).filter(Boolean);
+        var one = item(row);
+        if (a.getAttribute('data-bgm-act') === 'play') {
+          if (!send({ action: 'play', list: list, index: Math.max(0, rows.indexOf(row)) }) && one) window.open('https://youtu.be/' + one.yt, '_blank', 'noopener');
+        } else if (send({ action: 'queue', list: [one] })) ack(a, '✓ 已加入');
+      } else {
+        list = all().map(item).filter(Boolean);
+        var mode = a.getAttribute('data-bgm-all');
+        if (mode === 'queue') { if (send({ action: 'queue', list: list })) ack(a, '✓ 已加入'); }
+        else send({ action: 'play', list: list, index: 0, shuffle: mode === 'shuffle' });
+      }
+    });
+    window.addEventListener('message', function (e) {
+      if (e.origin !== location.origin || !e.data || e.data.src !== 'bgm-now') return;
+      all().forEach(function (r) { var it = item(r); r.classList.toggle('now', !!(it && e.data.yt && it.yt === e.data.yt)); r.classList.toggle('now-playing', !!(it && e.data.yt && it.yt === e.data.yt && e.data.playing)); });
+    });
+  })();
+
+  [].forEach.call(document.querySelectorAll('[data-autosubmit]'), function (el) {
+    el.addEventListener('change', function () { el.form.submit(); });
+  });
+
+  // 角色頁的圖片分類摺疊：記住每一類的開合
+  [].forEach.call(document.querySelectorAll('details.kgroup'), function (d) {
+    var key = 'kg_' + d.getAttribute('data-k');
+    try { if (localStorage.getItem(key) === '0') d.open = false; } catch (e) {}
+    d.addEventListener('toggle', function () { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch (e) {} });
+  });
+
+  // 燈箱
+  var tiles = [].slice.call(document.querySelectorAll('[data-lb]'));
+  if (!tiles.length) return;
+  var box = null, idx = 0;
+
+  // 滾輪縮放（以游標為中心）、放大後拖曳平移、雙擊還原；觸控可雙指縮放
+  var zoom = (function () {
+    var img = null, s = 1, tx = 0, ty = 0, MAX = 8;
+    var ptrs = {}, last = null;   // 目前按著的指標；上一次的雙指距離與中心
+    function apply() {
+      img.style.transform = s === 1 ? '' : 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+      img.classList.toggle('zoomed', s > 1);
+    }
+    function center() {            // 圖片未變形時的中心點（transform-origin 在中心，平移會讓矩形中心位移，縮放不會）
+      var r = img.getBoundingClientRect();
+      return [r.left + r.width / 2 - tx, r.top + r.height / 2 - ty];
+    }
+    function zoomAt(mx, my, factor) {
+      var ns = Math.min(MAX, Math.max(1, s * factor));
+      if (ns === s) return;
+      var c = center();
+      tx = mx - c[0] - (mx - c[0] - tx) * ns / s;
+      ty = my - c[1] - (my - c[1] - ty) * ns / s;
+      s = ns;
+      if (s === 1) { tx = 0; ty = 0; }
+      apply();
+    }
+    function reset() { s = 1; tx = 0; ty = 0; ptrs = {}; last = null; if (img) apply(); }
+    function attach(el) {
+      img = el;
+      img.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+      }, { passive: false });
+      img.addEventListener('dblclick', function (e) {
+        e.preventDefault();
+        if (s > 1) reset(); else zoomAt(e.clientX, e.clientY, 2.5);
+      });
+      img.addEventListener('pointerdown', function (e) {
+        ptrs[e.pointerId] = [e.clientX, e.clientY];
+        last = null;
+        try { img.setPointerCapture(e.pointerId); } catch (x) { /* 忽略 */ }
+      });
+      img.addEventListener('pointermove', function (e) {
+        var p = ptrs[e.pointerId];
+        if (!p) return;
+        var keys = Object.keys(ptrs);
+        if (keys.length === 2) {
+          ptrs[e.pointerId] = [e.clientX, e.clientY];
+          var a = ptrs[keys[0]], b = ptrs[keys[1]];
+          var dist = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+          if (last && last.d > 0) { zoomAt(mx, my, dist / last.d); tx += mx - last.x; ty += my - last.y; apply(); }
+          last = { d: dist, x: mx, y: my };
+        } else if (keys.length === 1 && s > 1) {
+          tx += e.clientX - p[0]; ty += e.clientY - p[1];
+          ptrs[e.pointerId] = [e.clientX, e.clientY];
+          apply();
+        }
+      });
+      var up = function (e) { delete ptrs[e.pointerId]; last = null; };
+      img.addEventListener('pointerup', up);
+      img.addEventListener('pointercancel', up);
+    }
+    return { attach: attach, reset: reset };
+  })();
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+  function build() {
+    box = el('div', 'lb');
+    box.hidden = true;
+    var img = el('img'), cap = el('div', 'lb-cap');
+    img.draggable = false;
+    zoom.attach(img);
+    var close = el('button', 'lb-btn lb-close', '×'), prev = el('button', 'lb-btn lb-prev', '‹'), next = el('button', 'lb-btn lb-next', '›');
+    [close, prev, next].forEach(function (b) { b.type = 'button'; });
+    close.onclick = hide;
+    prev.onclick = function (e) { e.stopPropagation(); go(-1); };
+    next.onclick = function (e) { e.stopPropagation(); go(1); };
+    box.onclick = function (e) { if (e.target === box) hide(); };
+    box.appendChild(img); box.appendChild(cap); box.appendChild(close); box.appendChild(prev); box.appendChild(next);
+    document.body.appendChild(box);
+    document.addEventListener('keydown', function (e) {
+      if (box.hidden) return;
+      var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
+      if (e.key === 'Escape') hide();
+      else if (!typing && e.key === 'ArrowLeft') go(-1);
+      else if (!typing && e.key === 'ArrowRight') go(1);
+    });
+  }
+  function show(i) {
+    if (!box) build();
+    idx = (i + tiles.length) % tiles.length;
+    var d = JSON.parse(tiles[idx].getAttribute('data-lb'));
+    box.classList.remove('editing');
+    zoom.reset();
+    var lbImg = box.querySelector('img');
+    var cap = box.querySelector('.lb-cap');
+    cap.textContent = '';
+    if (d.title) cap.appendChild(el('span', 't', d.title));
+    if (d.kind) cap.appendChild(el('span', '', '（' + d.kind + '）'));
+    // 圖片實際像素尺寸：載入完成後用圖片自己的大小填入（外部連結的圖也讀得到）
+    var sz = el('span', 'sz');
+    cap.appendChild(sz);
+    var showSize = function () { sz.textContent = lbImg.naturalWidth ? lbImg.naturalWidth + '×' + lbImg.naturalHeight : ''; };
+    lbImg.onload = showSize;
+    lbImg.src = d.full;
+    if (lbImg.complete) showSize();
+    (d.chars || []).forEach(function (c) {
+      var a = el('a', '', c.name);
+      a.href = APP.base + 'character.php?id=' + c.id;
+      cap.appendChild(a);
+    });
+    if (d.author) {
+      var au = el('a', 'au-tag', '✎ ' + d.author);
+      au.href = APP.base + 'gallery.php?au=' + encodeURIComponent(d.author);
+      cap.appendChild(au);
+    }
+    if (d.nsfw) cap.appendChild(el('span', 'nsfw-badge', 'NSFW'));
+    (d.sc || []).forEach(function (s) {
+      var a = el('a', 'sc-tag', '# ' + s.name);
+      a.href = APP.base + 'scenario.php?id=' + s.id;
+      cap.appendChild(a);
+    });
+    var tail = el('div');
+    var o = el('a', '', '開啟原圖'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
+    tail.appendChild(o);
+    if (d.source) { var s = el('a', '', '來源'); s.href = d.source; s.target = '_blank'; s.rel = 'noopener noreferrer'; tail.appendChild(s); }
+    if (APP.admin && d.id) { var ed = el('a', '', '完整編輯頁'); ed.href = APP.base + 'admin/image.php?id=' + d.id; tail.appendChild(ed); }
+    tail.appendChild(el('span', 'zhint', '滾輪縮放・拖曳平移・雙擊還原'));
+    cap.appendChild(tail);
+    var multi = tiles.length > 1;
+    box.querySelector('.lb-prev').hidden = !multi;
+    box.querySelector('.lb-next').hidden = !multi;
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';
+    // 讓快速編輯（quick.js）在說明文字下面加上編輯區
+    document.dispatchEvent(new CustomEvent('lb:show', { detail: { tile: tiles[idx], data: d, cap: cap, box: box } }));
+  }
+  function hide() { box.hidden = true; document.body.style.overflow = ''; zoom.reset(); }
+  function go(n) { show(idx + n); }
+
+  tiles.forEach(function (t) {
+    t.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      show(tiles.indexOf(t));
+    });
+  });
+
+  // 提供給快速編輯使用
+  window.Lightbox = {
+    refresh: function () { show(idx); },
+    removeCurrent: function () {
+      var t = tiles[idx];
+      tiles.splice(idx, 1);
+      if (t && t.parentNode) t.parentNode.removeChild(t);
+      if (!tiles.length) { hide(); return; }
+      show(Math.min(idx, tiles.length - 1));
+    }
+  };
+})();

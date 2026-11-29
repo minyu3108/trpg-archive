@@ -1,0 +1,107 @@
+<?php
+/** 後台 AJAX：上傳、網址新增、批次標籤、批次刪除 */
+require __DIR__ . '/../inc/boot.php';
+require __DIR__ . '/../inc/images.php';
+
+if (!is_admin()) json_out(['ok' => false, 'msg' => '請先登入'], 403);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') json_out(['ok' => false, 'msg' => '不支援的請求'], 405);
+if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    json_out(['ok' => false, 'msg' => '檔案太大，超過 PHP 的單次請求上限（post_max_size = ' . ini_get('post_max_size') . '）']);
+}
+if (!csrf_ok()) json_out(['ok' => false, 'msg' => '頁面已過期，請重新整理後再試'], 403);
+@set_time_limit(120);
+
+$do = (string)($_POST['do'] ?? '');
+$kind = isset(KINDS[$_POST['kind'] ?? '']) ? $_POST['kind'] : 'art';
+$chars = ids(explode(',', (string)($_POST['chars'] ?? '')));
+$sc = parse_pl((string)($_POST['sc'] ?? ''));   // 劇本標籤名稱
+$nsfwIn = !empty($_POST['nsfw']) ? 1 : 0;
+$authorIn = mb_substr(trim((string)($_POST['author'] ?? '')), 0, 100);
+
+try {
+    switch ($do) {
+        case 'upload':
+            $det = [];
+            if (!empty($_POST['detect'])) { list($dIds, $det) = detect_characters((string)($_FILES['file']['name'] ?? '')); $chars = array_values(array_unique(array_merge($chars, $dIds))); }
+            list($id, $err) = ingest_upload($_FILES['file'] ?? [], $kind, $chars, '', (int)($_POST['mtime'] ?? 0));
+            if ($id) { auto_portrait($id, $kind, $chars); if ($sc) tag_scenarios([$id], $sc, 'add'); if ($nsfwIn || $authorIn !== '') set_image_meta([$id], $nsfwIn ? 1 : null, $authorIn !== '' ? $authorIn : null); }
+            json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $id, 'det' => $det, 'dup' => last_ingest_dup()]);
+        case 'add_url':
+            $det = [];
+            if (!empty($_POST['detect'])) {
+                $u = (string)($_POST['url'] ?? '');
+                list($dIds, $det) = detect_characters(parse_url($u, PHP_URL_PATH) . ' ' . $u);
+                $chars = array_values(array_unique(array_merge($chars, $dIds)));
+            }
+            list($id, $err) = ingest_url((string)($_POST['url'] ?? ''), !empty($_POST['download']), $kind, $chars);
+            if ($id) { auto_portrait($id, $kind, $chars); if ($sc) tag_scenarios([$id], $sc, 'add'); if ($nsfwIn || $authorIn !== '') set_image_meta([$id], $nsfwIn ? 1 : null, $authorIn !== '' ? $authorIn : null); }
+            json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $id, 'det' => $det, 'dup' => last_ingest_dup()]);
+        case 'yt_date':       // 影片表單貼上網址後，先把發布日帶進日期欄
+            $yid = youtube_id((string)($_POST['url'] ?? ''));
+            json_out(['ok' => true, 'date' => $yid ? youtube_publish_date($yid) : '']);
+        case 'date_scan':     // 補算舊圖的日期（一次一小批）
+            list($did, $left, $found) = date_scan_batch(60);
+            json_out(['ok' => true, 'done' => $did, 'left' => $left, 'found' => $found]);
+        case 'dup_scan':      // 補算尚未有指紋的圖片（一次一小批，前端重複呼叫到沒有為止）
+            list($did, $left) = fingerprint_batch(30);
+            json_out(['ok' => true, 'done' => $did, 'left' => $left]);
+        case 'dup_reset':     // 把「沒有外觀指紋」的本機圖片標回待處理，再用掃描補算（GD 剛啟用、或之前算失敗時用）
+            if (!function_exists('imagecreatefromstring')) json_out(['ok' => false, 'msg' => 'PHP 沒有啟用 GD']);
+            $cnt = db()->exec("UPDATE images SET sha1 = NULL WHERE phash = '' AND file LIKE 'uploads/%'");
+            json_out(['ok' => true, 'n' => (int)$cnt]);
+        case 'dup_merge':     // keep = 保留的圖片，ids = 要併進去再刪除的圖片
+            json_out(['ok' => true, 'n' => merge_images((int)($_POST['keep'] ?? 0), ids($_POST['ids'] ?? []))]);
+        case 'dup_unignore':
+            json_out(['ok' => true, 'n' => unignore_dup_group(ids($_POST['ids'] ?? []))]);
+        case 'dup_ignore':
+            ignore_dup_group(ids($_POST['ids'] ?? []));
+            json_out(['ok' => true]);
+        case 'tag':
+            $mode = in_array($_POST['mode'] ?? '', ['add', 'remove', 'set'], true) ? $_POST['mode'] : 'add';
+            tag_images(ids($_POST['ids'] ?? []), $chars, $mode);
+            json_out(['ok' => true]);
+        case 'sheet_info':
+            list($info, $serr) = sheet_fetch_info((string)($_POST['url'] ?? ''));
+            json_out($info ? ['ok' => true, 'name' => $info['name'], 'pl' => $info['pl']] : ['ok' => false, 'msg' => $serr]);
+        case 'tag_sc':
+            $mode = in_array($_POST['mode'] ?? '', ['add', 'remove', 'set'], true) ? $_POST['mode'] : 'add';
+            tag_scenarios(ids($_POST['ids'] ?? []), $sc, $mode);
+            json_out(['ok' => true]);
+        case 'meta':   // 批次：mode = nsfw_on / nsfw_off / author（author 空字串＝清除作者）
+            $m = (string)($_POST['mode'] ?? '');
+            if ($m === 'nsfw_on' || $m === 'nsfw_off') set_image_meta(ids($_POST['ids'] ?? []), $m === 'nsfw_on' ? 1 : 0, null);
+            elseif ($m === 'author') set_image_meta(ids($_POST['ids'] ?? []), null, $authorIn);
+            json_out(['ok' => true]);
+        case 'kind':
+            $in = ids($_POST['ids'] ?? []);
+            if ($in) db()->exec("UPDATE images SET kind = " . db()->quote($kind) . " WHERE id IN (" . implode(',', $in) . ")");
+            json_out(['ok' => true]);
+        case 'char_save':
+            list($cid, $err) = save_character((int)($_POST['id'] ?? 0), [
+                'name' => $_POST['name'] ?? '', 'name_sub' => $_POST['name_sub'] ?? '',
+                'sheet_url' => $_POST['sheet_url'] ?? '', 'note' => $_POST['note'] ?? '', 'pl' => $_POST['pl'] ?? '',
+            ]);
+            json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $cid]);
+        case 'img_save':
+            $iid = (int)($_POST['id'] ?? 0);
+            $st = db()->prepare('SELECT 1 FROM images WHERE id = ?');
+            $st->execute([$iid]);
+            if (!$st->fetchColumn()) json_out(['ok' => false, 'msg' => '找不到這張圖片']);
+            $title = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 200);
+            db()->prepare('UPDATE images SET title = ?, kind = ?, nsfw = ?, author = ? WHERE id = ?')->execute([$title, $kind, $nsfwIn, $authorIn, $iid]);
+            tag_images([$iid], $chars, 'set');
+            if (isset($_POST['sc'])) tag_scenarios([$iid], $sc, 'set');
+            $rows = [['id' => $iid]];
+            attach_chars($rows);
+            attach_scenarios($rows);
+            json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'portrait':
+            set_portrait((int)($_POST['char'] ?? 0), (int)($_POST['id'] ?? 0));
+            json_out(['ok' => true]);
+        case 'delete':
+            json_out(['ok' => true, 'n' => delete_images(ids($_POST['ids'] ?? []))]);
+    }
+    json_out(['ok' => false, 'msg' => '未知的操作'], 400);
+} catch (Throwable $e) {
+    json_out(['ok' => false, 'msg' => '伺服器錯誤：' . $e->getMessage()], 500);
+}

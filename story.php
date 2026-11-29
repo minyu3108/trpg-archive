@@ -1,0 +1,42 @@
+<?php
+require __DIR__ . '/inc/boot.php';
+
+$id = (int)($_GET['id'] ?? 0);
+$st = db()->prepare('SELECT * FROM stories WHERE id = ?');
+$st->execute([$id]);
+$s = $st->fetch();
+if (!$s) {
+    http_response_code(404);
+    page_head('找不到故事', ['active' => 'stories']);
+    echo '<p class="empty">找不到這則故事。<a href="' . h(url('stories.php')) . '">回到故事列表</a></p>';
+    page_foot();
+    exit;
+}
+$one = [$s];
+attach_story_chars($one);
+attach_story_scenarios($one);
+$s = $one[0];
+$paras = preg_split('/(?:\r?\n){2,}/', trim((string)$s['body']));
+
+page_head($s['title'], ['active' => 'stories']);
+?>
+<p class="crumb"><a href="<?= h(url('stories.php')) ?>">‹ 全部故事</a></p>
+<article class="reader">
+  <h1><?= h($s['title']) ?></h1>
+  <div class="smeta">
+    <span class="dim"><?= h(story_date($s)) ?></span>
+    <?php foreach ($s['chars'] as $ch): ?><a class="pl" href="<?= h(url('character.php?id=' . (int)$ch['id'])) ?>"><?= h($ch['name']) ?></a><?php endforeach; ?>
+    <?php foreach ($s['sc'] as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?>
+  </div>
+  <div class="actions">
+    <?php if ($s['url'] !== ''): ?><a class="btn primary" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer">開啟外部連結 ↗</a><?php endif; ?>
+    <?php if (is_admin()): ?><a class="btn ghost" href="<?= h(url('admin/story.php?id=' . $id)) ?>">編輯</a><?php endif; ?>
+  </div>
+  <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
+  <?php if (trim((string)$s['body']) !== ''): ?>
+  <div class="story-body">
+    <?php foreach ($paras as $p): ?><p><?= nl2br(h($p)) ?></p><?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</article>
+<?php page_foot(); ?>

@@ -1,0 +1,286 @@
+<?php
+require __DIR__ . '/../inc/boot.php';
+require __DIR__ . '/../inc/images.php';
+require_admin();
+
+/** 不依賴 zip 擴充的簡易 zip 寫入器（僅儲存不壓縮；圖片本來就是壓縮格式，文字檔很小） */
+class StoreZip {
+    private $fh; private $ents = []; private $off = 0; public $count = 0;
+    public function __construct($path) {
+        $this->fh = fopen($path, 'wb');
+        if (!$this->fh) throw new Exception('無法建立暫存檔');
+    }
+    private function dos() {
+        $t = getdate();
+        $y = max(1980, $t['year']);
+        return [($t['hours'] << 11) | ($t['minutes'] << 5) | intdiv($t['seconds'], 2), (($y - 1980) << 9) | ($t['mon'] << 5) | $t['mday']];
+    }
+    private function put($name, $crc, $size, $src, $isFile) {
+        if ($this->count >= 65000 || $size > 0xFFFFFFF0 || $this->off > 0xFFFFFFF0) throw new Exception('檔案數量或總大小超過 zip 格式上限，請分批匯出（縮小範圍）');
+        list($tm, $dt) = $this->dos();
+        $name = str_replace('\\', '/', $name);
+        $hdr = pack('VvvvvvVVVvv', 0x04034b50, 20, 0x0800, 0, $tm, $dt, $crc, $size, $size, strlen($name), 0) . $name;
+        fwrite($this->fh, $hdr);
+        if ($isFile) {
+            $in = fopen($src, 'rb');
+            if (!$in) throw new Exception('讀不到檔案：' . $name);
+            stream_copy_to_stream($in, $this->fh);
+            fclose($in);
+        } else {
+            fwrite($this->fh, $src);
+        }
+        $this->ents[] = [$name, $crc, $size, $tm, $dt, $this->off];
+        $this->off += strlen($hdr) + $size;
+        $this->count++;
+    }
+    public function addFile($abs, $name) {
+        $this->put($name, hexdec(hash_file('crc32b', $abs)), filesize($abs), $abs, true);
+    }
+    public function addFromString($name, $data) {
+        $this->put($name, (int)sprintf('%u', crc32($data)), strlen($data), $data, false);
+    }
+    public function close() {
+        $start = $this->off; $cd = '';
+        foreach ($this->ents as $e) {
+            $cd .= pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 20, 20, 0x0800, 0, $e[3], $e[4], $e[1], $e[2], $e[2], strlen($e[0]), 0, 0, 0, 0, 0, $e[5]) . $e[0];
+        }
+        fwrite($this->fh, $cd . pack('VvvvvVVv', 0x06054b50, 0, 0, count($this->ents), count($this->ents), strlen($cd), $start, 0));
+        fclose($this->fh);
+    }
+}
+
+/** 檔名／資料夾名安全化（Windows 不允許 \ / : * ? " < > |） */
+function safe_name($s, $max = 60) {
+    $s = preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', '_', (string)$s);
+    $s = trim(preg_replace('/\s+/u', ' ', $s), ' ._');
+    $s = trim(mb_substr($s, 0, $max), ' ._');
+    return $s === '' ? '_' : $s;
+}
+/** 回傳含 BOM 的 CSV 字串（Excel 直接開啟中文不亂碼） */
+function csv_string(array $rows) {
+    $fh = fopen('php://temp', 'w+');
+    fwrite($fh, "\xEF\xBB\xBF");
+    foreach ($rows as $r) fputcsv($fh, $r, ',', '"', '');
+    rewind($fh);
+    $s = stream_get_contents($fh);
+    fclose($fh);
+    return $s;
+}
+function img_rel_ok($rel) {
+    $rel = (string)$rel;
+    return preg_match('#^uploads/[A-Za-z0-9_./-]+$#', $rel) && strpos($rel, '..') === false;
+}
+
+$pdo = db();
+$chars = $pdo->query('SELECT c.id, c.name, c.name_sub, c.sheet_url, c.note, c.sort_order, pi.file AS portrait,
+        (SELECT COUNT(*) FROM image_characters x WHERE x.character_id = c.id) AS img_count
+    FROM characters c LEFT JOIN images pi ON pi.id = c.portrait_id ORDER BY c.sort_order, c.id')->fetchAll();
+attach_players($chars);
+$totalImgs = (int)$pdo->query('SELECT COUNT(*) FROM images')->fetchColumn();
+$totalStories = (int)$pdo->query('SELECT COUNT(*) FROM stories')->fetchColumn();
+$err = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!csrf_ok()) {
+        $err = '頁面已過期，請重新整理再試';
+    } else {
+        $want = array_flip((array)($_POST['what'] ?? []));
+        $scopeAll = ($_POST['scope'] ?? 'all') === 'all';
+        $sel = array_flip(ids($_POST['chars'] ?? []));
+        $useChars = [];
+        foreach ($chars as $c) if ($scopeAll || isset($sel[(int)$c['id']])) $useChars[(int)$c['id']] = $c;
+        $kinds = [];
+        foreach ((array)($_POST['kinds'] ?? []) as $k) if (isset(KINDS[$k])) $kinds[] = $k;
+
+        if (!$want) {
+            $err = '請至少勾選一項要匯出的內容';
+        } elseif (!$scopeAll && !$useChars) {
+            $err = '選了「只匯出勾選的角色」，但沒有勾選任何角色';
+        } elseif (isset($want['images']) && !$kinds) {
+            $err = '請至少選一種圖片類型';
+        } else {
+            session_write_close();
+            @set_time_limit(0);
+            ignore_user_abort(true);
+            $tmp = tempnam(sys_get_temp_dir(), 'trpgx');
+            try {
+                $zip = new StoreZip($tmp);
+                $readme = ["角色資料庫匯出 " . date('Y-m-d H:i'), ''];
+                $byKindSub = !empty($_POST['kind_sub']);
+
+                // --- 圖片 ---
+                if (isset($want['images'])) {
+                    $kindIn = implode(',', array_map(function ($k) use ($pdo) { return $pdo->quote($k); }, $kinds));
+                    $jobs = [];   // [資料夾, image row]
+                    // 資料夾名稱：同名角色加上 id 區分
+                    $folder = []; $seenNames = [];
+                    foreach ($useChars as $cid => $c) {
+                        $n = safe_name($c['name']);
+                        $k = mb_strtolower($n);
+                        if (isset($seenNames[$k])) $n .= '_' . $cid;
+                        $seenNames[$k] = true;
+                        $folder[$cid] = $n;
+                    }
+                    if ($useChars) {
+                        $st = $pdo->query('SELECT i.*, ic.character_id AS cid FROM images i JOIN image_characters ic ON ic.image_id = i.id
+                            WHERE ic.character_id IN (' . implode(',', array_keys($useChars)) . ') AND i.kind IN (' . $kindIn . ') ORDER BY i.id');
+                        foreach ($st as $r) $jobs[] = [$folder[(int)$r['cid']], $r];
+                    }
+                    if (!empty($_POST['untagged'])) {
+                        $st = $pdo->query('SELECT i.* FROM images i WHERE NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id) AND i.kind IN (' . $kindIn . ') ORDER BY i.id');
+                        foreach ($st as $r) $jobs[] = ['未標記角色', $r];
+                    }
+                    // 每張圖的角色名稱（寫進 images.csv）
+                    $nameOf = [];
+                    foreach ($pdo->query('SELECT ic.image_id, c.name FROM image_characters ic JOIN characters c ON c.id = ic.character_id ORDER BY c.sort_order, c.id') as $t) {
+                        $nameOf[(int)$t['image_id']][] = $t['name'];
+                    }
+                    $scOf = [];
+                    foreach ($pdo->query('SELECT x.image_id, s.name FROM image_scenarios x JOIN scenarios s ON s.id = x.scenario_id ORDER BY s.name') as $t) $scOf[(int)$t['image_id']][] = $t['name'];
+                    $csv = [['壓縮檔內路徑', '圖片編號', '標題', '類型', '角色', '劇本', '作者', 'NSFW', '來源網址', '建立日期', '狀態']];
+                    $used = []; $okN = 0; $skipN = 0;
+                    foreach ($jobs as $j) {
+                        list($dir, $r) = $j;
+                        $rel = (string)$r['file'];
+                        $status = '';
+                        $inZip = '';
+                        if (preg_match('#^https?://#i', $rel)) {
+                            $status = '外部連結（沒有下載到本機，未匯出檔案）'; $skipN++;
+                        } elseif (!img_rel_ok($rel) || !is_file(ROOT . '/' . $rel)) {
+                            $status = '檔案遺失'; $skipN++;
+                        } else {
+                            $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+                            $title = trim((string)$r['title']);
+                            $kl = KINDS[$r['kind']];
+                            $base = $byKindSub ? '' : $kl . '_';
+                            $base .= ($title !== '' ? safe_name($title, 50) . '_' : '') . (int)$r['id'];
+                            $path = $dir . '/' . ($byKindSub ? safe_name($kl) . '/' : '') . $base . '.' . $ext;
+                            if (isset($used[$path])) { $path = $dir . '/' . ($byKindSub ? safe_name($kl) . '/' : '') . $base . '_' . (count($used)) . '.' . $ext; }
+                            $used[$path] = true;
+                            $zip->addFile(ROOT . '/' . $rel, 'images/' . $path);
+                            $inZip = 'images/' . $path; $status = '已匯出'; $okN++;
+                        }
+                        $csv[] = [$inZip, $r['id'], $r['title'], KINDS[$r['kind']], implode('、', isset($nameOf[(int)$r['id']]) ? $nameOf[(int)$r['id']] : []), implode('、', isset($scOf[(int)$r['id']]) ? $scOf[(int)$r['id']] : []), $r['author'], $r['nsfw'] ? '是' : '', $r['source_url'], $r['created_at'], $status];
+                    }
+                    $zip->addFromString('images.csv', csv_string($csv));
+                    $readme[] = "images/：圖片，依角色分資料夾" . ($byKindSub ? '、再依類型分子資料夾' : '，檔名開頭是類型') . "。有多位角色的圖片會複製到每位角色的資料夾。";
+                    $readme[] = "images.csv：每張圖的標題、類型、角色、劇本、作者、NSFW 與來源網址。已匯出 {$okN} 個檔案，略過 {$skipN} 個。";
+                }
+
+                // --- 角色清單 ---
+                if (isset($want['chars'])) {
+                    $rows = [['編號', '名稱', '別名', 'PL', '角色卡連結', '備註', '立繪檔案', '圖片數']];
+                    foreach ($useChars as $c) $rows[] = [$c['id'], $c['name'], $c['name_sub'], pl_first($c['pl']), $c['sheet_url'], $c['note'], $c['portrait'], $c['img_count']];
+                    $zip->addFromString('characters.csv', csv_string($rows));
+                    $readme[] = "characters.csv：角色名稱、別名、PL、角色卡連結、備註。";
+                }
+
+                // --- 故事 ---
+                if (isset($want['stories'])) {
+                    $all = $pdo->query('SELECT * FROM stories ORDER BY COALESCE(written_at, DATE(created_at)), id')->fetchAll();
+                    attach_story_chars($all);
+                    $rows = [['編號', '標題', '日期', '角色', '外部連結', '簡介']];
+                    $n = 0;
+                    foreach ($all as $s) {
+                        $in = $scopeAll;
+                        foreach ($s['chars'] as $ch) if (isset($useChars[$ch['id']])) $in = true;
+                        if (!$in) continue;
+                        $names = array_map(function ($x) { return $x['name']; }, $s['chars']);
+                        $rows[] = [$s['id'], $s['title'], story_date($s), implode('、', $names), $s['url'], $s['summary']];
+                        if (trim((string)$s['body']) !== '') {
+                            $txt = $s['title'] . "\r\n日期：" . story_date($s) . "\r\n角色：" . implode('、', $names) . "\r\n" . ($s['url'] !== '' ? "連結：" . $s['url'] . "\r\n" : '')
+                                . (trim((string)$s['summary']) !== '' ? "\r\n" . $s['summary'] . "\r\n" : '') . "\r\n" . str_replace(["\r\n", "\r", "\n"], "\r\n", (string)$s['body']) . "\r\n";
+                            $zip->addFromString('stories/' . story_date($s) . '_' . safe_name($s['title'], 50) . '_' . (int)$s['id'] . '.txt', "\xEF\xBB\xBF" . $txt);
+                        }
+                        $n++;
+                    }
+                    $zip->addFromString('stories.csv', csv_string($rows));
+                    $readme[] = "stories.csv 與 stories/：共 {$n} 則故事；有站內全文的另存成 .txt。";
+                }
+
+                // --- 完整資料 ---
+                if (isset($want['json'])) {
+                    $dump = [];
+                    foreach (['characters', 'images', 'image_characters', 'players', 'character_players', 'stories', 'story_characters', 'scenarios', 'image_scenarios', 'links'] as $t) {
+                        $dump[$t] = $pdo->query('SELECT * FROM `' . $t . '`')->fetchAll();
+                    }
+                    $zip->addFromString('data.json', json_encode($dump, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+                    $readme[] = "data.json：所有資料表的完整內容（不含管理密碼），圖片路徑是相對於網站資料夾的 uploads/…。";
+                }
+
+                $zip->addFromString('README.txt', "\xEF\xBB\xBF" . implode("\r\n", $readme) . "\r\n");
+                $zip->close();
+
+                if ($zip->count <= 1 || !is_file($tmp) || filesize($tmp) === 0) {
+                    @unlink($tmp);
+                    $err = '沒有可匯出的內容（所選範圍內沒有圖片）';
+                } else {
+                    $name = 'trpg-archive-' . date('Ymd-His') . '.zip';
+                    while (ob_get_level()) ob_end_clean();
+                    header('Content-Type: application/zip');
+                    header('Content-Length: ' . filesize($tmp));
+                    header("Content-Disposition: attachment; filename=\"$name\"; filename*=UTF-8''" . rawurlencode($name));
+                    readfile($tmp);
+                    @unlink($tmp);
+                    exit;
+                }
+            } catch (Exception $e) {
+                $err = $e->getMessage();
+            }
+            @unlink($tmp);
+        }
+    }
+}
+
+page_head('匯出', ['admin' => true, 'active' => 'export']);
+?>
+<h1>匯出</h1>
+<?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
+<p>選好內容後按下載，會得到一個 .zip。圖片很多時產生需要一點時間，請等瀏覽器開始下載。</p>
+<form method="post" class="form wide">
+  <?= csrf_field() ?>
+  <fieldset>
+    <legend>匯出什麼</legend>
+    <label class="check"><input type="checkbox" name="what[]" value="images" checked> 圖片（<?= $totalImgs ?> 張），依角色分資料夾</label>
+    <label class="check"><input type="checkbox" name="what[]" value="chars" checked> 角色清單（CSV：名稱、別名、PL、角色卡連結、備註）</label>
+    <label class="check"><input type="checkbox" name="what[]" value="stories" checked> 故事（<?= $totalStories ?> 則；清單 CSV，有站內全文的另存文字檔）</label>
+    <label class="check"><input type="checkbox" name="what[]" value="json"> 完整資料（JSON，所有資料表，適合日後搬家或用程式處理）</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>範圍</legend>
+    <label class="check"><input type="radio" name="scope" value="all" checked> 全部角色</label>
+    <label class="check"><input type="radio" name="scope" value="sel"> 只匯出勾選的角色（<a href="#" id="selAll">全選</a>／<a href="#" id="selNone">全不選</a>）</label>
+    <div class="exp-chars">
+      <?php foreach ($chars as $c): ?>
+        <label class="check"><input type="checkbox" name="chars[]" value="<?= (int)$c['id'] ?>"> <?= h($c['name']) ?> <span class="dim"><?= (int)$c['img_count'] ?></span></label>
+      <?php endforeach; ?>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>圖片選項</legend>
+    <div>類型：
+      <?php foreach (KINDS as $k => $lab): ?><label class="check inl"><input type="checkbox" name="kinds[]" value="<?= h($k) ?>" checked> <?= h($lab) ?></label> <?php endforeach; ?>
+    </div>
+    <label class="check"><input type="checkbox" name="kind_sub" value="1"> 每位角色的資料夾裡，再依類型分子資料夾（不勾選則檔名開頭帶類型）</label>
+    <label class="check"><input type="checkbox" name="untagged" value="1" checked> 包含未標記角色的圖片（放在「未標記角色」資料夾）</label>
+  </fieldset>
+
+  <div class="actions"><button class="btn primary">下載 .zip</button></div>
+</form>
+<style>
+  .exp-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 14px; max-height: 240px; overflow-y: auto; padding: 8px 4px; }
+  .check.inl { display: inline-flex; margin-right: 12px; }
+</style>
+<script>
+(function () {
+  var boxes = [].slice.call(document.querySelectorAll('.exp-chars input'));
+  var sel = document.querySelector('input[name=scope][value=sel]');
+  function all(v) { boxes.forEach(function (b) { b.checked = v; }); if (v) sel.checked = true; }
+  document.getElementById('selAll').onclick = function (e) { e.preventDefault(); all(true); };
+  document.getElementById('selNone').onclick = function (e) { e.preventDefault(); all(false); };
+  boxes.forEach(function (b) { b.addEventListener('change', function () { if (b.checked) sel.checked = true; }); });
+})();
+</script>
+<?php page_foot(); ?>

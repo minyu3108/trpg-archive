@@ -1,0 +1,127 @@
+<?php
+require __DIR__ . '/../inc/boot.php';
+require __DIR__ . '/../inc/images.php';
+require_admin();
+
+$id = (int)($_GET['id'] ?? 0);
+$c = null;
+if ($id) {
+    $st = db()->prepare('SELECT c.*, p.file AS p_file, p.thumb AS p_thumb FROM characters c LEFT JOIN images p ON p.id = c.portrait_id WHERE c.id = ?');
+    $st->execute([$id]);
+    $c = $st->fetch();
+    if (!$c) redirect(url('admin/characters.php'));
+}
+$v = $c ?: ['name' => '', 'name_sub' => '', 'sheet_url' => '', 'note' => '', 'sort_order' => 0];
+$v['pl'] = '';
+if ($c) { $one = [$c]; attach_players($one); $v['pl'] = pl_first($one[0]['pl']); }
+$err = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!csrf_ok()) {
+        $err = '頁面已過期，請重新整理再試';
+    } else {
+        $a = $_POST['action'] ?? 'save';
+        if ($a === 'clear_portrait' && $c) {
+            db()->prepare('UPDATE characters SET portrait_id = NULL WHERE id = ?')->execute([$id]);
+            flash('已取消立繪（圖片仍在圖庫）');
+            redirect(url('admin/character.php?id=' . $id));
+        }
+        if ($a === 'set_portrait' && $c) {
+            set_portrait($id, (int)($_POST['image_id'] ?? 0));
+            flash('已設定立繪');
+            redirect(url('admin/character.php?id=' . $id));
+        }
+        if ($a === 'save') {
+            $v['name'] = trim((string)($_POST['name'] ?? ''));
+            $v['name_sub'] = trim((string)($_POST['name_sub'] ?? ''));
+            $v['sheet_url'] = trim((string)($_POST['sheet_url'] ?? ''));
+            $v['note'] = (string)($_POST['note'] ?? '');
+            $v['sort_order'] = (int)($_POST['sort_order'] ?? 0);
+            $v['pl'] = (string)($_POST['pl'] ?? '');
+            list($sid, $serr) = save_character($id, $v);
+            if ($serr) {
+                $err = $serr;
+            } else {
+                $id = $sid;
+                $msg = '已儲存';
+                // 立繪：上傳檔案或貼網址
+                $iid = null; $perr = null;
+                if (isset($_FILES['portrait_file']) && $_FILES['portrait_file']['error'] !== UPLOAD_ERR_NO_FILE) {
+                    list($iid, $perr) = ingest_upload($_FILES['portrait_file'], 'portrait', [$id], $v['name'] . ' 立繪');
+                } elseif (trim((string)($_POST['portrait_url'] ?? '')) !== '') {
+                    list($iid, $perr) = ingest_url((string)$_POST['portrait_url'], !empty($_POST['portrait_dl']), 'portrait', [$id], $v['name'] . ' 立繪');
+                }
+                if ($iid) set_portrait($id, $iid);
+                if ($perr) flash($msg . '，但立繪沒有設定成功：' . $perr, 'err');
+                else flash($msg);
+                redirect(url('admin/character.php?id=' . $id));
+            }
+        }
+    }
+}
+
+$mine = [];
+if ($c) { list($mine, ) = image_query(['c' => $id], 1, 60); }
+$players = all_players();
+
+page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'active' => 'chars']);
+?>
+<p class="crumb"><a href="<?= h(url('admin/characters.php')) ?>">‹ 角色列表</a><?php if ($c): ?>　<a href="<?= h(url('character.php?id=' . $id)) ?>">前台頁面 ↗</a><?php endif; ?></p>
+<h1><?= $c ? '編輯角色' : '新增角色' ?></h1>
+<?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
+
+<form method="post" enctype="multipart/form-data" class="form wide">
+  <?= csrf_field() ?><input type="hidden" name="action" value="save">
+  <label>角色名稱 *<input name="name" value="<?= h($v['name']) ?>" maxlength="100" required></label>
+  <label>別名／英文名（選填）<input name="name_sub" value="<?= h($v['name_sub']) ?>" maxlength="100"></label>
+  <label>PL（玩家，一位）<input name="pl" id="plInput" value="<?= h($v['pl']) ?>" maxlength="100" placeholder="例如：小明"></label>
+  <?php if ($players): ?>
+  <div class="plpick" data-for="plInput"><span class="dim">已有的 PL：</span>
+    <?php foreach ($players as $p): ?><button type="button" class="chip" data-name="<?= h($p['name']) ?>"><?= h($p['name']) ?></button><?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+  <label>角色卡連結（Google 試算表網址）<input name="sheet_url" id="sheetUrl" type="url" value="<?= h($v['sheet_url']) ?>" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead">從試算表讀取名稱與 PL</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
+  <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
+  <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
+
+  <fieldset>
+    <legend>立繪</legend>
+    <?php if ($c && $c['p_file']): ?>
+      <div class="cur-portrait"><img src="<?= h(asset($c['p_thumb'] ?: $c['p_file'])) ?>" alt=""><span class="dim">目前的立繪。上傳或貼網址會取代它。</span></div>
+    <?php endif; ?>
+    <label>上傳圖片<input type="file" name="portrait_file" accept="image/*"></label>
+    <label>或貼圖片網址<input name="portrait_url" placeholder="https://…"></label>
+    <label class="check"><input type="checkbox" name="portrait_dl" value="1" checked> 網址圖片下載到本機（建議；取消勾選則只記錄連結）</label>
+  </fieldset>
+
+  <div class="actions"><button class="btn primary">儲存</button></div>
+</form>
+
+<?php if ($c): ?>
+  <?php if ($c['p_file']): ?>
+  <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="clear_portrait"><button class="btn ghost sm">取消立繪設定</button></form>
+  <?php endif; ?>
+  <h2>這位角色標記的圖片（點擊跳到該圖片） <small><?= count($mine) ?><?= count($mine) >= 60 ? '+' : '' ?></small></h2>
+  <?php if (!$mine): ?>
+    <p class="empty">這位角色還沒有標記任何圖片。到<a href="<?= h(url('admin/images.php?c=none')) ?>">圖片整理</a>幫圖片加上這個角色後，就能在這裡選。</p>
+  <?php else: ?>
+    <div class="pick-grid">
+    <?php foreach ($mine as $im): ?>
+      <a class="pickimg <?= (int)$c['portrait_id'] === (int)$im['id'] ? 'on' : '' ?>" href="<?= h(url('admin/image.php?id=' . (int)$im['id'])) ?>" title="<?= (int)$c['portrait_id'] === (int)$im['id'] ? '目前的立繪・' : '' ?>開啟這張圖片"><img src="<?= h(img_url($im)) ?>" alt=""></a>
+    <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+<?php endif; ?>
+<script>
+// 點「已有的 PL」按鈕，直接填入（每個角色只有一位 PL）
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('.plpick .chip');
+  if (!b) return;
+  document.getElementById(b.parentNode.getAttribute('data-for')).value = b.getAttribute('data-name');
+});
+</script>
+<?php page_foot(['assets/js/admin.js']); ?>
+<script>
+AdminKit.bindSheet(document.getElementById('sheetUrl'), document.querySelector('input[name=name]'), document.getElementById('plInput'), document.getElementById('sheetMsg'), document.getElementById('sheetRead'));
+</script>

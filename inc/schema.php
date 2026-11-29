@@ -1,0 +1,207 @@
+<?php
+/** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
+const SCHEMA_VER = 11;
+
+function schema_sql() {
+    return [
+        "CREATE TABLE IF NOT EXISTS settings (
+            k VARCHAR(50) NOT NULL PRIMARY KEY,
+            v TEXT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS images (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            file VARCHAR(500) NOT NULL,
+            thumb VARCHAR(500) NOT NULL DEFAULT '',
+            title VARCHAR(200) NOT NULL DEFAULT '',
+            kind VARCHAR(20) NOT NULL DEFAULT 'art',
+            source_url VARCHAR(500) NOT NULL DEFAULT '',
+            note TEXT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_kind (kind)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS characters (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(100) NOT NULL,
+            name_sub VARCHAR(100) NOT NULL DEFAULT '',
+            sheet_url VARCHAR(500) NOT NULL DEFAULT '',
+            portrait_id INT UNSIGNED NULL,
+            note TEXT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_sort (sort_order, id),
+            CONSTRAINT fk_char_portrait FOREIGN KEY (portrait_id) REFERENCES images (id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS image_characters (
+            image_id INT UNSIGNED NOT NULL,
+            character_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (image_id, character_id),
+            KEY idx_char (character_id),
+            CONSTRAINT fk_ic_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE,
+            CONSTRAINT fk_ic_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 2：PL（玩家）標籤
+        "CREATE TABLE IF NOT EXISTS players (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(100) NOT NULL,
+            UNIQUE KEY uq_name (name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS character_players (
+            character_id INT UNSIGNED NOT NULL,
+            player_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (character_id, player_id),
+            KEY idx_player (player_id),
+            CONSTRAINT fk_cp_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE,
+            CONSTRAINT fk_cp_player FOREIGN KEY (player_id) REFERENCES players (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 3：故事
+        "CREATE TABLE IF NOT EXISTS stories (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(200) NOT NULL,
+            url VARCHAR(500) NOT NULL DEFAULT '',
+            summary TEXT NULL,
+            body MEDIUMTEXT NULL,
+            written_at DATE NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_written (written_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS story_characters (
+            story_id INT UNSIGNED NOT NULL,
+            character_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (story_id, character_id),
+            KEY idx_scchar (character_id),
+            CONSTRAINT fk_sc_story FOREIGN KEY (story_id) REFERENCES stories (id) ON DELETE CASCADE,
+            CONSTRAINT fk_sc_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 4：常用網站
+        "CREATE TABLE IF NOT EXISTS links (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(100) NOT NULL,
+            url VARCHAR(500) NOT NULL,
+            category VARCHAR(50) NOT NULL DEFAULT '',
+            note VARCHAR(300) NOT NULL DEFAULT '',
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_cat (category, sort_order, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 5：劇本標籤
+        "CREATE TABLE IF NOT EXISTS scenarios (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(100) NOT NULL,
+            UNIQUE KEY uq_name (name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS image_scenarios (
+            image_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (image_id, scenario_id),
+            KEY idx_scen (scenario_id),
+            CONSTRAINT fk_is_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE,
+            CONSTRAINT fk_is_scen FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 7：重複圖片偵測——「不是重複」的配對
+        "CREATE TABLE IF NOT EXISTS dup_ignore (
+            a INT UNSIGNED NOT NULL,
+            b INT UNSIGNED NOT NULL,
+            PRIMARY KEY (a, b)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 8：故事也可以標記劇本
+        "CREATE TABLE IF NOT EXISTS story_scenarios (
+            story_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (story_id, scenario_id),
+            KEY idx_ss_scen (scenario_id),
+            CONSTRAINT fk_ss_story FOREIGN KEY (story_id) REFERENCES stories (id) ON DELETE CASCADE,
+            CONSTRAINT fk_ss_scen FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 9：影片（YouTube 連結），可標角色與劇本／活動
+        "CREATE TABLE IF NOT EXISTS videos (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(200) NOT NULL,
+            url VARCHAR(500) NOT NULL,
+            yt_id VARCHAR(20) NOT NULL DEFAULT '',
+            note TEXT NULL,
+            shot_at DATE NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_vshot (shot_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS video_characters (
+            video_id INT UNSIGNED NOT NULL,
+            character_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (video_id, character_id),
+            KEY idx_vchar (character_id),
+            CONSTRAINT fk_vc_video FOREIGN KEY (video_id) REFERENCES videos (id) ON DELETE CASCADE,
+            CONSTRAINT fk_vc_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 11：BGM（YouTube 連結），可標角色與劇本／活動，由全站浮動播放器播放
+        "CREATE TABLE IF NOT EXISTS bgms (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(200) NOT NULL,
+            url VARCHAR(500) NOT NULL,
+            yt_id VARCHAR(20) NOT NULL DEFAULT '',
+            note TEXT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS bgm_characters (
+            bgm_id INT UNSIGNED NOT NULL,
+            character_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (bgm_id, character_id),
+            KEY idx_bchar (character_id),
+            CONSTRAINT fk_bc_bgm FOREIGN KEY (bgm_id) REFERENCES bgms (id) ON DELETE CASCADE,
+            CONSTRAINT fk_bc_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS bgm_scenarios (
+            bgm_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (bgm_id, scenario_id),
+            KEY idx_bscen (scenario_id),
+            CONSTRAINT fk_bs_bgm FOREIGN KEY (bgm_id) REFERENCES bgms (id) ON DELETE CASCADE,
+            CONSTRAINT fk_bs_scen FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS video_scenarios (
+            video_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (video_id, scenario_id),
+            KEY idx_vscen (scenario_id),
+            CONSTRAINT fk_vs_video FOREIGN KEY (video_id) REFERENCES videos (id) ON DELETE CASCADE,
+            CONSTRAINT fk_vs_scen FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ];
+}
+
+/** 補欄位：資料表若還沒有這個欄位才新增（MySQL 與 MariaDB 都適用） */
+function ensure_column(PDO $pdo, $table, $col, $ddl) {
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute([$table, $col]);
+    if (!(int)$st->fetchColumn()) $pdo->exec('ALTER TABLE `' . $table . '` ADD COLUMN `' . $col . '` ' . $ddl);
+}
+
+function run_schema(PDO $pdo) {
+    foreach (schema_sql() as $sql) $pdo->exec($sql);
+    // 版本 6：圖片的 NSFW 標記與作者
+    ensure_column($pdo, 'images', 'nsfw', 'TINYINT(1) NOT NULL DEFAULT 0');
+    ensure_column($pdo, 'images', 'author', "VARCHAR(100) NOT NULL DEFAULT ''");
+    // 版本 7：檔案指紋。NULL＝還沒算過；空字串＝算過但沒有（外部連結或讀不到）
+    ensure_column($pdo, 'images', 'sha1', 'CHAR(40) NULL DEFAULT NULL');
+    ensure_column($pdo, 'images', 'phash', 'CHAR(16) NULL DEFAULT NULL');
+    $ix = $pdo->prepare("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'images' AND INDEX_NAME = 'idx_sha1'");
+    $ix->execute();
+    if (!(int)$ix->fetchColumn()) $pdo->exec('ALTER TABLE images ADD INDEX idx_sha1 (sha1)');
+    // 版本 10：圖片日期（時間軸用）。taken_src 為 NULL＝還沒找過
+    ensure_column($pdo, 'images', 'taken_at', 'DATETIME NULL DEFAULT NULL');
+    ensure_column($pdo, 'images', 'taken_src', 'VARCHAR(10) NULL DEFAULT NULL');
+    $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);
+}
+
+/** 已安裝過的資料庫若版本較舊，補建缺少的資料表（所有語句都是 IF NOT EXISTS，不會動到既有資料） */
+function migrate_schema(PDO $pdo) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try {
+        $v = (int)$pdo->query("SELECT v FROM settings WHERE k = 'schema_ver'")->fetchColumn();
+    } catch (PDOException $e) {
+        return; // settings 資料表還不存在：尚未執行 setup.php
+    }
+    if ($v < SCHEMA_VER) run_schema($pdo);
+}

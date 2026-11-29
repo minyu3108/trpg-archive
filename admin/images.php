@@ -1,0 +1,93 @@
+<?php
+require __DIR__ . '/../inc/boot.php';
+require __DIR__ . '/../inc/images.php';
+require_admin();
+
+$per = 60;
+$page = max(1, (int)($_GET['page'] ?? 1));
+list($cf[0], $cf[1]) = parse_char_filter();
+$f = [
+    'c' => $cf[0], 'cm' => $cf[1],
+    'sc' => (isset($_GET['sc']) && $_GET['sc'] === 'none') ? 'none' : (int)($_GET['sc'] ?? 0),
+    'au' => (string)($_GET['au'] ?? ''),
+    'nsfw' => in_array($_GET['nsfw'] ?? '', ['only', 'hide'], true) ? $_GET['nsfw'] : '',
+    'kind' => (string)($_GET['kind'] ?? ''),
+    'q' => trim((string)($_GET['q'] ?? '')),
+];
+list($imgs, $total) = image_query($f, $page, $per);
+$chars = db()->query('SELECT id, name, name_sub FROM characters ORDER BY sort_order, id')->fetchAll();
+$query = array_filter(['c' => char_filter_param($f['c']), 'cm' => (is_array($f['c']) && count($f['c']) > 1 && $f['cm'] === 'any') ? 'any' : '', 'sc' => $f['sc'], 'au' => $f['au'], 'nsfw' => $f['nsfw'], 'kind' => $f['kind'], 'q' => $f['q']], function ($v) { return $v !== '' && $v !== 0; });
+
+page_head('圖片整理', ['admin' => true, 'active' => 'images']);
+?>
+<div class="head-row">
+  <h1>圖片 <small><?= (int)$total ?> 張</small></h1>
+  <a class="btn primary" href="<?= h(url('admin/add.php')) ?>">新增圖片</a>
+</div>
+
+<form class="filters" method="get">
+  <select name="c" data-multi data-selected="<?= h($f['c'] === 'none' ? 'none' : implode(',', $f['c'])) ?>" data-mode="<?= h($f['cm']) ?>">
+    <option value="">全部角色</option>
+    <option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option>
+    <?php foreach ($chars as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (is_array($f['c']) && in_array((int)$c['id'], $f['c'], true)) ? 'selected' : '' ?> data-sub="<?= h($c['name_sub']) ?>"><?= h($c['name']) ?></option><?php endforeach; ?>
+  </select>
+  <?= scenario_select($f['sc'], true) ?>
+  <?= author_select($f['au'], true) ?>
+  <?= nsfw_select($f['nsfw']) ?>
+  <select name="kind" data-autosubmit>
+    <option value="">全部類型</option>
+    <?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>" <?= $f['kind'] === $k ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
+  </select>
+  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
+  <label class="check" title="只影響縮圖；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label>
+  <button class="btn">搜尋</button>
+  <?php if ($query): ?><a class="btn ghost" href="<?= h(url('admin/images.php')) ?>">清除</a><?php endif; ?>
+</form>
+
+<?php if (!$imgs): ?>
+  <p class="empty">沒有符合的圖片。</p>
+<?php else: ?>
+<div class="imgs-layout" id="imgsLayout">
+<div class="batchbar" id="batch">
+  <div class="sel-info"><b id="selCount">0</b> 張已選　<button type="button" class="link" id="selAll">全選本頁</button>　<button type="button" class="btn sm" id="selNone" title="快捷鍵 Esc，或點圖片之間的空白處">取消選取</button>
+    <button type="button" class="btn sm" id="batchToggle" aria-expanded="true">收合 ▴</button></div>
+  <div class="batch-tools">
+    <div class="tagpane" id="tagpane"></div>
+    <div class="brow"><span class="blab">劇本／活動</span>
+      <input id="batchSc" list="scList" placeholder="劇本／活動標籤…" maxlength="100" autocomplete="off">
+      <button type="button" class="btn sm" data-batch-sc="add">加上</button>
+      <button type="button" class="btn sm" data-batch-sc="remove">移除</button>
+    </div>
+    <div class="brow"><span class="blab">作者</span>
+      <input id="batchAu" list="aList" placeholder="作者…（留空＝清除）" maxlength="100" autocomplete="off">
+      <button type="button" class="btn sm" data-batch-meta="author">設定</button>
+    </div>
+    <div class="brow"><span class="blab">其他</span>
+      <select id="batchKind"><option value="">更改類型…</option><?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>"><?= h($label) ?></option><?php endforeach; ?></select>
+      <button type="button" class="btn sm" data-batch-meta="nsfw_on">標為 NSFW</button>
+      <button type="button" class="btn sm" data-batch-meta="nsfw_off">取消 NSFW</button>
+      <button type="button" class="btn sm danger" data-batch="delete">刪除</button>
+    </div>
+  </div>
+</div>
+
+<div class="agrid" id="agrid">
+  <?php foreach ($imgs as $im): ?>
+    <div class="cell<?= $im['nsfw'] ? ' nsfw' : '' ?>" data-id="<?= (int)$im['id'] ?>" data-sc="<?= h(implode('、', sc_names($im['sc']))) ?>" data-ch="<?= h(implode(',', array_map(function ($x) { return (int)$x['id']; }, $im['chars']))) ?>" draggable="true">
+      <label class="chk"><input type="checkbox" value="<?= (int)$im['id'] ?>"><img src="<?= h(img_url($im)) ?>" alt="<?= h($im['title']) ?>" loading="lazy"></label>
+      <a class="edit" href="<?= h(url('admin/image.php?id=' . (int)$im['id'])) ?>" title="編輯">✎</a>
+      <div class="cap" title="<?= h(trim((isset(KINDS[$im['kind']]) ? KINDS[$im['kind']] : '') . '　' . implode('、', array_map(function ($x) { return $x['name']; }, $im['chars'])) . ($im['author'] !== '' ? '　✎ ' . $im['author'] : '') . ($im['sc'] ? '　# ' . implode('、', sc_names($im['sc'])) : ''))) ?>">
+        <span class="names"><span class="k"><?= h(isset(KINDS[$im['kind']]) ? KINDS[$im['kind']] : '') ?></span>
+        <?php if ($im['chars']): ?><?= h(implode('、', array_map(function ($x) { return $x['name']; }, $im['chars']))) ?><?php else: ?><b class="none">未標記</b><?php endif; ?></span>
+        <?php if ($im['sc'] || $im['author'] !== ''): ?><span class="names sc"><?php if ($im['sc']): ?># <?= h(implode('、', sc_names($im['sc']))) ?><?php endif; ?><?php if ($im['author'] !== ''): ?> <i>✎ <?= h($im['author']) ?></i><?php endif; ?></span><?php endif; ?>
+      </div>
+    </div>
+  <?php endforeach; ?>
+</div>
+</div>
+<?= pager($total, $page, $per, $query) ?>
+<?php endif; ?>
+<?= scenario_datalist() ?>
+<?= author_datalist() ?>
+<?= chars_for_js() ?>
+<?php page_foot(['assets/js/admin.js']); ?>

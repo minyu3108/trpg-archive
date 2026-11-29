@@ -1,0 +1,145 @@
+<?php
+require __DIR__ . '/inc/boot.php';
+require __DIR__ . '/inc/images.php';
+
+$id = (int)($_GET['id'] ?? 0);
+$st = db()->prepare('SELECT c.*, p.file AS p_file, p.thumb AS p_thumb, p.nsfw AS p_nsfw FROM characters c LEFT JOIN images p ON p.id = c.portrait_id WHERE c.id = ?');
+$st->execute([$id]);
+$c = $st->fetch();
+if (!$c) {
+    http_response_code(404);
+    page_head('找不到角色');
+    echo '<p class="empty">找不到這位角色。<a href="' . h(url('')) . '">回到角色列表</a></p>';
+    page_foot();
+    exit;
+}
+
+$one = [$c];
+attach_players($one);
+$c = $one[0];
+
+list($imgs, $total) = image_query(['c' => $id], 1, 1000);
+list($stories, ) = story_query(['c' => $id], 1, 200);
+list($videos, ) = video_query(['c' => $id], 1, 200);
+list($bgms, ) = bgm_query(['c' => $id], 1, 200);
+$groups = [];
+foreach ($imgs as $im) $groups[isset(KINDS[$im['kind']]) ? $im['kind'] : 'other'][] = $im;
+$hasSheet = preg_match('#^https?://#i', $c['sheet_url']);
+$coRows = (char_cooccur_map($id)[$id] ?? []);
+$coChars = [];
+if ($coRows) {
+    $in = implode(',', array_map(function ($r) { return (int)$r[0]; }, $coRows));
+    $nm = [];
+    foreach (db()->query('SELECT id, name FROM characters WHERE id IN (' . $in . ')')->fetchAll() as $r) $nm[(int)$r['id']] = $r['name'];
+    foreach (array_slice($coRows, 0, 8) as $r) if (isset($nm[$r[0]])) $coChars[] = ['id' => $r[0], 'name' => $nm[$r[0]], 'n' => $r[1]];
+}
+$scList = char_scenarios($id, 10);
+// 上一位／下一位（跟首頁同一個順序，頭尾相接）
+$order = db()->query('SELECT id, name FROM characters ORDER BY sort_order, id')->fetchAll();
+$prevC = $nextC = null;
+foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
+    if (count($order) > 1) { $prevC = $order[($i - 1 + count($order)) % count($order)]; $nextC = $order[($i + 1) % count($order)]; }
+    break;
+}
+
+page_head($c['name']);
+?>
+<div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
+<?php if ($prevC): ?><span class="cn-arrows">
+  <a class="cn-prev" id="cnPrev" href="<?= h(url('character.php?id=' . (int)$prevC['id'])) ?>" aria-label="上一位" title="上一位：<?= h($prevC['name']) ?>（鍵盤 ←）"><span class="cn-ar">‹</span></a>
+  <a class="cn-next" id="cnNext" href="<?= h(url('character.php?id=' . (int)$nextC['id'])) ?>" aria-label="下一位" title="下一位：<?= h($nextC['name']) ?>（鍵盤 →）"><span class="cn-ar">›</span></a>
+</span><?php endif; ?></div>
+<section class="profile">
+  <div class="portrait<?= !empty($c['p_nsfw']) ? ' nsfw' : '' ?>">
+    <?php if ($c['p_file']): ?>
+      <a href="<?= h(asset($c['p_file'])) ?>" data-lb="<?= h(json_encode(['full' => asset($c['p_file']), 'title' => $c['name'], 'kind' => '立繪', 'source' => '', 'chars' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><img src="<?= h(asset($c['p_file'])) ?>" alt="<?= h($c['name']) ?>"></a>
+    <?php else: ?><span class="ph big"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?>
+    <?php if (is_admin()): ?><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 更換立繪</button><?php endif; ?>
+  </div>
+  <div class="info">
+    <h1><?= h($c['name']) ?></h1>
+    <?php if ($c['name_sub'] !== ''): ?><p class="sub"><?= h($c['name_sub']) ?></p><?php endif; ?>
+    <?php if ($c['pl']): ?><p class="pls"><span class="dim">PL</span> <?php foreach ($c['pl'] as $p): ?><a class="pl" href="<?= h(url('?pl=' . (int)$p['id'])) ?>"><?= h($p['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
+    <?php if ($scList): ?><p class="pls"><span class="dim">劇本／活動</span> <?php foreach ($scList as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
+    <div class="actions">
+      <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer">開啟角色卡 ↗</a><?php endif; ?>
+      <a class="btn" href="<?= h(url('gallery.php?c=' . $id)) ?>">在圖庫中檢視</a>
+      <?php if (is_admin()): ?><button type="button" class="btn ghost" data-qe="<?= $id ?>">快速編輯</button><a class="btn ghost" href="<?= h(url('admin/character.php?id=' . $id)) ?>">完整編輯頁</a><?php endif; ?>
+    </div>
+    <?php if (trim((string)$c['note']) !== ''): ?><div class="note"><?= nl2br(h($c['note'])) ?></div><?php endif; ?>
+  </div>
+</section>
+
+<?php if (is_admin()): ?>
+<details class="qup-wrap">
+  <summary>＋ 上傳圖片到這位角色</summary>
+  <section class="panel" id="charUpload" data-char="<?= $id ?>"></section>
+</details>
+<?php endif; ?>
+
+<?php if (!$imgs): ?>
+  <p class="empty">這位角色還沒有標記任何圖片。</p>
+<?php else: foreach (KINDS as $k => $label): if (empty($groups[$k])) continue; ?>
+  <details class="kgroup" data-k="<?= h($k) ?>" open>
+    <summary><h2><?= h($label) ?> <small><?= count($groups[$k]) ?></small></h2></summary>
+    <div class="masonry">
+      <?php foreach ($groups[$k] as $im) echo tile_html($im); ?>
+    </div>
+  </details>
+<?php endforeach; endif; ?>
+
+<?php if ($bgms): ?>
+  <h2>BGM <small><?= count($bgms) ?></small> <button type="button" class="btn sm" data-bgm-all="play"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> 全部播放</button></h2>
+  <div class="bgm-list" data-bgm-list><?php foreach ($bgms as $bb) echo bgm_row_html($bb, is_admin()); ?></div>
+<?php endif; ?>
+<?php if ($videos): ?>
+  <h2>影片 <small><?= count($videos) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/video.php?c=' . $id)) ?>">＋ 新增影片</a><?php endif; ?></h2>
+  <div class="vgrid"><?php foreach ($videos as $vv) echo video_card_html($vv, is_admin()); ?></div>
+<?php endif; ?>
+
+<?php if ($stories || is_admin()): ?>
+  <h2>故事 <small><?= count($stories) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/story.php?c=' . $id)) ?>">＋ 新增故事</a><?php endif; ?></h2>
+  <?php if (!$stories): ?>
+    <p class="empty">這位角色還沒有故事。</p>
+  <?php else: ?>
+  <div class="stories">
+    <?php foreach ($stories as $st):
+        $href = story_href($st);
+        $ext = ($href === $st['url']);
+    ?>
+    <article class="story">
+      <h3><a href="<?= h($href) ?>"<?= $ext ? ' target="_blank" rel="noopener noreferrer"' : '' ?>><?= h($st['title']) ?><?= $ext ? ' ↗' : '' ?></a></h3>
+      <div class="smeta"><span class="dim"><?= h(story_date($st)) ?></span>
+        <?php foreach ($st['chars'] as $ch): if ((int)$ch['id'] === $id) continue; ?><a class="pl" href="<?= h(url('character.php?id=' . (int)$ch['id'])) ?>"><?= h($ch['name']) ?></a><?php endforeach; ?>
+      </div>
+      <?php if (trim((string)$st['summary']) !== ''): ?><p class="sum"><?= h(mb_strimwidth(trim($st['summary']), 0, 160, '…', 'UTF-8')) ?></p><?php endif; ?>
+    </article>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+<?php endif; ?>
+<?php if (is_admin()):
+    $pimgs = [];
+    foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+endif; ?>
+<?php if ($coChars): ?>
+<details class="relbox">
+  <summary>關係 <small><?= count($coChars) ?></small></summary>
+  <p class="pls"><span class="dim">常一起出現</span> <?php foreach ($coChars as $x): ?><a class="pl co" href="<?= h(url('character.php?id=' . (int)$x['id'])) ?>" title="一起出現 <?= (int)$x['n'] ?> 次"><?= h($x['name']) ?><i><?= (int)$x['n'] ?></i></a><?php endforeach; ?>
+    <a class="dim relink" href="<?= h(url('relations.php?c=' . $id)) ?>">✦ 關係圖</a></p>
+</details>
+<?php endif; ?>
+<?php if ($prevC): ?>
+<script>
+// 鍵盤左右鍵換角色（在輸入框、或大圖開著的時候不動作）
+document.addEventListener('keydown', function (e) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+  if (document.querySelector('.lb:not([hidden])')) return;
+  var a = document.getElementById(e.key === 'ArrowLeft' ? 'cnPrev' : e.key === 'ArrowRight' ? 'cnNext' : '');
+  if (a) location.href = a.href;
+});
+</script>
+<?php endif; ?>
+<?php page_foot(); ?>
