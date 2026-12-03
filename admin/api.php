@@ -9,9 +9,10 @@ if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 
     json_out(['ok' => false, 'msg' => '檔案太大，超過 PHP 的單次請求上限（post_max_size = ' . ini_get('post_max_size') . '）']);
 }
 if (!csrf_ok()) json_out(['ok' => false, 'msg' => '頁面已過期，請重新整理後再試'], 403);
-@set_time_limit(120);
-
 $do = (string)($_POST['do'] ?? '');
+// 放開工作階段鎖：同時上傳很多張時，請求才不會互相排隊等待（Windows 上排隊的時間也算進執行時間上限）
+if ($do !== 'sheet_info') session_write_close();
+@set_time_limit(in_array($do, ['upload', 'add_url'], true) ? 300 : 180);
 $kind = isset(KINDS[$_POST['kind'] ?? '']) ? $_POST['kind'] : 'art';
 $chars = ids(explode(',', (string)($_POST['chars'] ?? '')));
 $sc = parse_pl((string)($_POST['sc'] ?? ''));   // 劇本標籤名稱

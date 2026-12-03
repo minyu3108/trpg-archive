@@ -63,8 +63,7 @@ function backup_make_zip(PDO $pdo, $zipPath, $root) {
 
 /** 開啟並檢查備份 zip。回傳 [摘要陣列|null, 錯誤訊息|null, ZipArchive|null] */
 function backup_open($path) {
-    if (!class_exists('ZipArchive')) return [null, '這台電腦的 PHP 沒有開啟 zip 功能。請在 php.ini 把 ;extension=zip 前面的分號刪掉，重新啟動 Apache 後再試', null];
-    $z = new ZipArchive();
+    $z = class_exists('ZipArchive') ? new ZipArchive() : new MiniZip();   // 沒開 zip 擴充時用內建的讀取器
     if ($z->open($path) !== true) return [null, '打不開這個檔案，它可能不是 .zip 或已損毀', null];
     $json = $z->getFromName('backup.json');
     if ($json === false) { $z->close(); return [null, '這個 zip 裡沒有 backup.json。回檔只接受「匯出 → 完整備份」做出來的檔案', null]; }
@@ -80,7 +79,7 @@ function backup_open($path) {
 }
 
 /** 回檔：清空目前資料表後寫入備份內容，並還原圖片檔。回傳 ['rows'=>筆數, 'files'=>檔案數, 'skipped'=>略過的檔案數] */
-function backup_restore(PDO $pdo, ZipArchive $z, array $data, $root) {
+function backup_restore(PDO $pdo, $z, array $data, $root) {
     $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
     $rowsN = 0;
     if ($mysql) $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');

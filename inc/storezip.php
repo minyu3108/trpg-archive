@@ -44,3 +44,70 @@ class StoreZip {
         fclose($this->fh);
     }
 }
+
+/**
+ * 不依賴 zip 擴充的簡易 zip 讀取器（回檔用）。支援不壓縮與 deflate 壓縮，介面和 ZipArchive 用到的部分相同。
+ */
+class MiniZip {
+    public $numFiles = 0;
+    private $fh; private $ents = []; private $byName = [];
+    public function open($path) {
+        $this->fh = @fopen($path, 'rb');
+        if (!$this->fh) return false;
+        $size = filesize($path);
+        $tail = min($size, 65557);
+        fseek($this->fh, $size - $tail);
+        $buf = fread($this->fh, $tail);
+        $p = strrpos($buf, "PK\x05\x06");
+        if ($p === false || strlen($buf) - $p < 22) return false;
+        $e = unpack('vdisk/vcdisk/vn1/vn/Vcdsize/Vcdoff', substr($buf, $p + 4, 16));
+        fseek($this->fh, $e['cdoff']);
+        $cd = fread($this->fh, $e['cdsize']);
+        $o = 0;
+        for ($i = 0; $i < $e['n'] && $o + 46 <= strlen($cd); $i++) {
+            if (substr($cd, $o, 4) !== "PK\x01\x02") return false;
+            $h = unpack('vmade/vneed/vflags/vmethod/vtime/vdate/Vcrc/Vcsize/Vusize/vnlen/velen/vclen/vdisk/viattr/Veattr/Voff', substr($cd, $o + 4, 42));
+            $name = substr($cd, $o + 46, $h['nlen']);
+            $this->ents[] = ['name' => $name, 'method' => $h['method'], 'csize' => $h['csize'], 'off' => $h['off']];
+            $this->byName[$name] = count($this->ents) - 1;
+            $o += 46 + $h['nlen'] + $h['elen'] + $h['clen'];
+        }
+        $this->numFiles = count($this->ents);
+        return true;
+    }
+    public function getNameIndex($i) { return isset($this->ents[$i]) ? $this->ents[$i]['name'] : false; }
+    private function raw($i) {
+        $en = $this->ents[$i];
+        fseek($this->fh, $en['off']);
+        $lh = fread($this->fh, 30);
+        if (strlen($lh) < 30 || substr($lh, 0, 4) !== "PK\x03\x04") return false;
+        $l = unpack('vnlen/velen', substr($lh, 26, 4));
+        fseek($this->fh, $en['off'] + 30 + $l['nlen'] + $l['elen']);
+        return $en;
+    }
+    public function getFromName($name) {
+        if (!isset($this->byName[$name])) return false;
+        $en = $this->raw($this->byName[$name]);
+        if (!$en) return false;
+        $d = $en['csize'] > 0 ? fread($this->fh, $en['csize']) : '';
+        if ($en['method'] === 8) return @gzinflate($d);
+        return $en['method'] === 0 ? $d : false;
+    }
+    public function getStream($name) {
+        if (!isset($this->byName[$name])) return false;
+        $en = $this->raw($this->byName[$name]);
+        if (!$en) return false;
+        $out = fopen('php://temp/maxmemory:4194304', 'w+b');
+        if ($en['method'] === 0) {
+            $left = $en['csize'];
+            while ($left > 0 && !feof($this->fh)) { $c = fread($this->fh, min(1048576, $left)); if ($c === '' || $c === false) break; fwrite($out, $c); $left -= strlen($c); }
+        } elseif ($en['method'] === 8) {
+            $d = @gzinflate(fread($this->fh, $en['csize']));
+            if ($d === false) { fclose($out); return false; }
+            fwrite($out, $d);
+        } else { fclose($out); return false; }
+        rewind($out);
+        return $out;
+    }
+    public function close() { if ($this->fh) fclose($this->fh); $this->fh = null; }
+}

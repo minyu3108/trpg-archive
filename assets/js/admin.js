@@ -20,7 +20,16 @@
   }
   function send(fd) {
     return fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) {
+            // 伺服器回傳的不是 JSON（通常是 PHP 錯誤頁）：把錯誤訊息擷取出來顯示
+            var m = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+            var f = m.match(/(Fatal error|Warning|Parse error)[^]*?(on line \d+|$)/);
+            return { ok: false, msg: '伺服器錯誤' + (r.status >= 400 ? '（HTTP ' + r.status + '）' : '') + '：' + (f ? f[0] : m).slice(0, 200) };
+          }
+        });
+      })
       .catch(function (e) { return { ok: false, msg: '連線失敗或伺服器沒有回應（' + e + '）' }; });
   }
 
