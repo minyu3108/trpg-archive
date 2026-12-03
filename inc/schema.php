@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 17;
+const SCHEMA_VER = 20;
 
 function schema_sql() {
     return [
@@ -203,6 +203,13 @@ function run_schema(PDO $pdo) {
     ensure_column($pdo, 'characters', 'bg_op', 'TINYINT UNSIGNED NOT NULL DEFAULT 20');
     ensure_column($pdo, 'characters', 'bg_x', 'TINYINT UNSIGNED NOT NULL DEFAULT 50');
     ensure_column($pdo, 'characters', 'bg_y', 'TINYINT UNSIGNED NOT NULL DEFAULT 50');
+    // 版本 18：背景縮放（%）
+    ensure_column($pdo, 'characters', 'bg_zoom', 'SMALLINT UNSIGNED NOT NULL DEFAULT 100');
+    // 版本 19：完整顯示的位置算法。0＝舊算法（貼齊邊緣的百分比），1＝以畫面中央為基準、可移出畫面。舊資料維持 0，畫面才不會跑掉
+    ensure_column($pdo, 'characters', 'bg_pm', 'TINYINT UNSIGNED NOT NULL DEFAULT 0');
+    // 版本 20：位置改存小數；新背景預設「完整顯示」
+    $pdo->exec('ALTER TABLE characters MODIFY bg_x DECIMAL(6,2) NOT NULL DEFAULT 50, MODIFY bg_y DECIMAL(6,2) NOT NULL DEFAULT 50');
+    $pdo->exec("ALTER TABLE characters MODIFY bg_fit VARCHAR(10) NOT NULL DEFAULT 'contain'");
     // 版本 13：隱藏版「其他」角色標籤（is_other = 1）。可以標在圖片、故事、影片、BGM 上，但不出現在角色列表、換角色箭頭、關係圖
     ensure_column($pdo, 'characters', 'is_other', 'TINYINT(1) NOT NULL DEFAULT 0');
     if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) {

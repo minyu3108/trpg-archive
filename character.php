@@ -45,7 +45,28 @@ foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
 
 page_head($c['name']);
 ?>
-<?php if (!empty($c['bg_file'])): ?><div class="cbg<?= ($c['bg_fit'] ?? '') === 'contain' ? ' contain' : '' ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-position:<?= (int)($c['bg_x'] ?? 50) ?>% <?= (int)($c['bg_y'] ?? 50) ?>%" aria-hidden="true"></div><?php endif; ?>
+<?php if (!empty($c['bg_file'])):
+    // 背景：依圖片長寬比算出大小，縮放和位置才能在兩個方向都正確（拖曳、滑桿共用同一套算法）
+    $bgAr = 0;
+    if (preg_match('#^uploads/[A-Za-z0-9_./-]+$#', $c['bg_file']) && ($sz = @getimagesize(ROOT . '/' . $c['bg_file'])) && $sz[1] > 0) $bgAr = round($sz[0] / $sz[1], 4);
+    $bgFit = ($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover';
+    $bgZ = round(max(10, min(1000, (int)($c['bg_zoom'] ?? 100))) / 100, 2);
+    $bgX = (float)($c['bg_x'] ?? 50); $bgY = (float)($c['bg_y'] ?? 50); $bgPm = (int)($c['bg_pm'] ?? 0);
+    $mm = $bgFit === 'cover' ? 'max' : 'min';
+    $bgSize = $bgAr > 0 ? $mm . '(calc(100% * ' . $bgZ . '), calc(100vh * ' . round($bgZ * $bgAr, 4) . ')) auto' : $bgFit;
+    // 背景位置（和 quick.js 同一套算法）
+    //   新算法（bg_pm = 2）：50＝置中，0／100＝整張圖移出畫面左上／右下，範圍跟著圖片大小和縮放變寬
+    //   舊資料：bg_pm = 1 且完整顯示＝以畫面中央移動 1.6%／格；其他＝一般百分比
+    if ($bgPm === 2 && $bgAr > 0) {
+        $W = $mm . '(calc(100vw * ' . $bgZ . '), calc(100vh * ' . round($bgZ * $bgAr, 4) . '))';
+        $H = $mm . '(calc(100vw * ' . round($bgZ / $bgAr, 4) . '), calc(100vh * ' . $bgZ . '))';
+        $bgPos = 'calc(50% + ' . round(($bgX - 50) / 100, 4) . ' * (' . $W . ' + 100vw)) calc(50% + ' . round(($bgY - 50) / 100, 4) . ' * (' . $H . ' + 100vh))';
+    } elseif ($bgPm === 1 && $bgFit === 'contain') {
+        $bgPos = 'calc(50% + ' . round(($bgX - 50) * 1.6, 1) . 'vw) calc(50% + ' . round(($bgY - 50) * 1.6, 1) . 'vh)';
+    } else {
+        $bgPos = $bgX . '% ' . $bgY . '%';
+    }
+?><div class="cbg<?= $bgFit === 'contain' ? ' contain' : '' ?>" data-ar="<?= $bgAr ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-size:<?= $bgSize ?>;background-position:<?= $bgPos ?>" aria-hidden="true"></div><?php endif; ?>
 <div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
 <?php if ($prevC): ?><span class="cn-arrows">
   <a class="cn-prev" id="cnPrev" href="<?= h(url('character.php?id=' . (int)$prevC['id'])) ?>" aria-label="上一位" title="上一位：<?= h($prevC['name']) ?>（鍵盤 ←）"><span class="cn-ar">‹</span></a>
@@ -133,7 +154,7 @@ page_head($c['name']);
 <?php if (is_admin()):
     $pimgs = [];
     foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
-    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (int)($c['bg_x'] ?? 50), 'bgy' => (int)($c['bg_y'] ?? 50), 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
 <details class="relbox">

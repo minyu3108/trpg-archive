@@ -99,9 +99,12 @@ try {
         case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
             $cid = (int)($_POST['char'] ?? 0);
             if (isset($_POST['fit'])) db()->prepare('UPDATE characters SET bg_fit = ? WHERE id = ?')->execute([$_POST['fit'] === 'contain' ? 'contain' : 'cover', $cid]);
-            foreach (['op' => 'bg_op', 'x' => 'bg_x', 'y' => 'bg_y'] as $k => $col) {
-                if (isset($_POST[$k])) db()->prepare('UPDATE characters SET ' . $col . ' = ? WHERE id = ?')->execute([max($k === 'op' ? 3 : 0, min(100, (int)$_POST[$k])), $cid]);
+            if (isset($_POST['op'])) db()->prepare('UPDATE characters SET bg_op = ? WHERE id = ?')->execute([max(3, min(100, (int)$_POST['op'])), $cid]);
+            foreach (['x' => 'bg_x', 'y' => 'bg_y'] as $k => $col) {   // 位置存到小數點後 2 位，放大很多時才不會因為四捨五入而偏移
+                if (isset($_POST[$k])) db()->prepare('UPDATE characters SET ' . $col . ' = ? WHERE id = ?')->execute([round(max(0, min(100, (float)$_POST[$k])), 2), $cid]);
             }
+            if (isset($_POST['pm'])) db()->prepare('UPDATE characters SET bg_pm = ? WHERE id = ?')->execute([max(0, min(2, (int)$_POST['pm'])), $cid]);
+            if (isset($_POST['zoom'])) db()->prepare('UPDATE characters SET bg_zoom = ? WHERE id = ?')->execute([max(10, min(1000, (int)$_POST['zoom'])), $cid]);
             if (isset($_POST['id'])) { $bid = (int)$_POST['id']; db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, $cid]); }
             json_out(['ok' => true]);
         case 'portrait':
