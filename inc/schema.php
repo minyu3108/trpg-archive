@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 15;
+const SCHEMA_VER = 17;
 
 function schema_sql() {
     return [
@@ -197,6 +197,12 @@ function run_schema(PDO $pdo) {
     ensure_column($pdo, 'images', 'orig_name', "VARCHAR(255) NOT NULL DEFAULT ''");
     // 版本 15：角色頁背景圖
     ensure_column($pdo, 'characters', 'bg_id', 'INT UNSIGNED NULL DEFAULT NULL');
+    // 版本 16：背景的顯示方式（cover＝填滿，contain＝完整顯示不裁切）
+    ensure_column($pdo, 'characters', 'bg_fit', "VARCHAR(10) NOT NULL DEFAULT 'cover'");
+    // 版本 17：背景透明度（%）與位置（水平、垂直 %）
+    ensure_column($pdo, 'characters', 'bg_op', 'TINYINT UNSIGNED NOT NULL DEFAULT 20');
+    ensure_column($pdo, 'characters', 'bg_x', 'TINYINT UNSIGNED NOT NULL DEFAULT 50');
+    ensure_column($pdo, 'characters', 'bg_y', 'TINYINT UNSIGNED NOT NULL DEFAULT 50');
     // 版本 13：隱藏版「其他」角色標籤（is_other = 1）。可以標在圖片、故事、影片、BGM 上，但不出現在角色列表、換角色箭頭、關係圖
     ensure_column($pdo, 'characters', 'is_other', 'TINYINT(1) NOT NULL DEFAULT 0');
     if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) {

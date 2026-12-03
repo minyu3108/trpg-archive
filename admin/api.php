@@ -97,8 +97,12 @@ try {
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
         case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
-            $bid = (int)($_POST['id'] ?? 0);
-            db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, (int)($_POST['char'] ?? 0)]);
+            $cid = (int)($_POST['char'] ?? 0);
+            if (isset($_POST['fit'])) db()->prepare('UPDATE characters SET bg_fit = ? WHERE id = ?')->execute([$_POST['fit'] === 'contain' ? 'contain' : 'cover', $cid]);
+            foreach (['op' => 'bg_op', 'x' => 'bg_x', 'y' => 'bg_y'] as $k => $col) {
+                if (isset($_POST[$k])) db()->prepare('UPDATE characters SET ' . $col . ' = ? WHERE id = ?')->execute([max($k === 'op' ? 3 : 0, min(100, (int)$_POST[$k])), $cid]);
+            }
+            if (isset($_POST['id'])) { $bid = (int)$_POST['id']; db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, $cid]); }
             json_out(['ok' => true]);
         case 'portrait':
             set_portrait((int)($_POST['char'] ?? 0), (int)($_POST['id'] ?? 0));

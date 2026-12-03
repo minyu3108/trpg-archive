@@ -40,9 +40,25 @@
     box.appendChild(el('h3', '', '更換' + what + '：' + P.name));
     var msg = el('div', 'dim', P.imgs.length ? '點一張圖就設為' + what + '（目前的有外框標示）。' : '這位角色還沒有圖片，可以直接上傳。');
     box.appendChild(msg);
+    var fit = P.bgfit || 'cover';
+    if (isBg) {   // 背景的顯示方式：填滿（可能裁切）或完整顯示
+      var fr = el('div', 'fitrow'); fr.appendChild(el('span', 'dim', '顯示方式'));
+      [['cover', '填滿'], ['contain', '完整顯示（不裁切）']].forEach(function (o) {
+        var b = el('button', 'chip' + (fit === o[0] ? ' on' : ''), o[1]); b.type = 'button';
+        b.onclick = function () {
+          fit = o[0];
+          [].forEach.call(fr.querySelectorAll('.chip'), function (x) { x.classList.toggle('on', x === b); });
+          if (P.bg) { msg.textContent = '處理中…'; post({ do: 'char_bg', char: P.char, fit: fit }).then(function (r) { if (r.ok) location.reload(); else msg.textContent = r.msg || '設定失敗'; }); }
+        };
+        fr.appendChild(b);
+      });
+      box.appendChild(fr);
+    }
     function setIt(id) {
       msg.textContent = '處理中…';
-      post({ do: isBg ? 'char_bg' : 'portrait', char: P.char, id: id }).then(function (r) {
+      var data = { do: isBg ? 'char_bg' : 'portrait', char: P.char, id: id };
+      if (isBg) data.fit = fit;
+      post(data).then(function (r) {
         if (r.ok) location.reload(); else msg.textContent = r.msg || '設定失敗';
       });
     }
@@ -55,7 +71,8 @@
       b.onclick = function () { if (im.id !== cur) setIt(im.id); else closeModal(); };
       grid.appendChild(b);
     });
-    box.appendChild(grid);
+    var scroller = el('div', 'pscroll'); scroller.appendChild(grid);
+    box.appendChild(scroller);
     var up = el('input'); up.type = 'file'; up.accept = 'image/*';
     var upBtn = el('button', 'btn sm', '上傳並設為' + what); upBtn.type = 'button';
     upBtn.onclick = function () {
@@ -69,8 +86,13 @@
     var row = el('div', 'actions'); row.appendChild(up); row.appendChild(upBtn);
     box.appendChild(row);
     var act = el('div', 'actions');
+    if (isBg && P.bg) {
+      var adj = el('button', 'btn sm', '調整明顯程度與位置'); adj.type = 'button';
+      adj.onclick = function () { closeModal(); openAdjust(); };
+      act.appendChild(adj);
+    }
     var none = el('button', 'btn ghost sm', '不使用' + what); none.type = 'button';
-    none.onclick = function () { if (confirm('取消' + what + '？圖片仍會留在圖庫。')) setIt(0); };
+    none.onclick = function () { if (isBg || confirm('取消' + what + '？圖片仍會留在圖庫。')) setIt(0); };
     var cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = closeModal;
     act.appendChild(none); act.appendChild(cl);
     box.appendChild(act);
@@ -79,6 +101,59 @@
     document.body.appendChild(modal);
     document.body.style.overflow = 'hidden';
   }
+  /* 背景調整：右下角的小面板，邊拖邊看效果，按儲存才寫入 */
+  function openAdjust() {
+    var P = window.CHAR_PORTRAIT, bg = document.querySelector('.cbg');
+    if (!bg) return;
+    var orig = bg.getAttribute('style'), origCls = bg.className;
+    var v = { op: P.bgop, x: P.bgx, y: P.bgy, fit: P.bgfit };
+    var pn = el('div', 'bgadj'), sync = [];
+    pn.appendChild(el('h3', '', '調整背景'));
+    function apply() {
+      bg.style.opacity = v.op / 100;
+      bg.style.backgroundPosition = v.x + '% ' + v.y + '%';
+      bg.classList.toggle('contain', v.fit === 'contain');
+    }
+    function slider(label, key, min, max, unit) {
+      var l = el('label'), t = el('span', '', label), out = el('b', '', v[key] + unit);
+      t.appendChild(out);
+      var r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.value = v[key];
+      r.oninput = function () { v[key] = +r.value; out.textContent = r.value + unit; apply(); };
+      sync.push(function () { r.value = v[key]; out.textContent = v[key] + unit; });
+      l.appendChild(t); l.appendChild(r); pn.appendChild(l);
+    }
+    slider('明顯程度（越大越清楚）', 'op', 3, 100, '%');
+    slider('水平位置（左 ↔ 右）', 'x', 0, 100, '%');
+    slider('垂直位置（上 ↔ 下）', 'y', 0, 100, '%');
+    var fr = el('div', 'fitrow');
+    [['cover', '填滿'], ['contain', '完整顯示']].forEach(function (o) {
+      var b = el('button', 'chip' + (v.fit === o[0] ? ' on' : ''), o[1]); b.type = 'button';
+      b.onclick = function () { v.fit = o[0]; [].forEach.call(fr.querySelectorAll('.chip'), function (x) { x.classList.toggle('on', x === b); }); apply(); };
+      fr.appendChild(b);
+    });
+    sync.push(function () { [].forEach.call(fr.querySelectorAll('.chip'), function (x, i) { x.classList.toggle('on', (i === 0) === (v.fit === 'cover')); }); });
+    pn.appendChild(fr);
+    var msg = el('div', 'dim');
+    var act = el('div', 'actions');
+    var save = el('button', 'btn primary sm', '儲存'); save.type = 'button';
+    var cancel = el('button', 'btn ghost sm', '取消'); cancel.type = 'button';
+    save.onclick = function () {
+      msg.textContent = '儲存中…';
+      post({ do: 'char_bg', char: P.char, op: v.op, x: v.x, y: v.y, fit: v.fit }).then(function (r) {
+        if (!r.ok) { msg.textContent = r.msg || '儲存失敗'; return; }
+        P.bgop = v.op; P.bgx = v.x; P.bgy = v.y; P.bgfit = v.fit;
+        pn.parentNode.removeChild(pn);
+      });
+    };
+    cancel.onclick = function () { bg.setAttribute('style', orig); bg.className = origCls; pn.parentNode.removeChild(pn); };
+    var reset = el('button', 'btn ghost sm', '回到預設'); reset.type = 'button';
+    reset.title = '明顯程度 20%、置中、填滿（按儲存才會生效）';
+    reset.onclick = function () { v.op = 20; v.x = 50; v.y = 50; v.fit = 'cover'; sync.forEach(function (f) { f(); }); apply(); };
+    act.appendChild(save); act.appendChild(reset); act.appendChild(cancel);
+    pn.appendChild(act); pn.appendChild(msg);
+    document.body.appendChild(pn);
+  }
+
   if (window.CHAR_PORTRAIT) {
     var pbtn = document.getElementById('pchange'), bbtn = document.getElementById('bgchange');
     if (pbtn) pbtn.onclick = function () { openPick(false); };
