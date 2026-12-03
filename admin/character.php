@@ -85,13 +85,14 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
   <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
 
-  <fieldset>
-    <legend>立繪</legend>
+  <fieldset id="portraitBox">
+    <legend>立繪 <span class="dim" style="font-weight:normal">（可以把圖片拖到這頁任何地方）</span></legend>
+    <div class="cur-portrait" id="dropPreview" hidden><img alt=""><span class="loading">已選好新立繪，按「儲存」後生效。</span></div>
     <?php if ($c && $c['p_file']): ?>
       <div class="cur-portrait"><img src="<?= h(asset($c['p_thumb'] ?: $c['p_file'])) ?>" alt=""><span class="dim">目前的立繪。上傳或貼網址會取代它。</span></div>
     <?php endif; ?>
-    <label>上傳圖片<input type="file" name="portrait_file" accept="image/*"></label>
-    <label>或貼圖片網址<input name="portrait_url" placeholder="https://…"></label>
+    <label>上傳圖片<input type="file" name="portrait_file" id="portraitFile" accept="image/*"></label>
+    <label>或貼圖片網址<input name="portrait_url" id="portraitUrl" placeholder="https://…"></label>
     <label class="check"><input type="checkbox" name="portrait_dl" value="1" checked> 網址圖片下載到本機（建議；取消勾選則只記錄連結）</label>
   </fieldset>
 
@@ -129,5 +130,21 @@ document.addEventListener('click', function (e) {
 </script>
 <?php page_foot(['assets/js/admin.js']); ?>
 <script>
+AdminKit.pageDrop('放開就設為立繪', function (files, links) {
+  var box = document.getElementById('portraitBox'), pv = document.getElementById('dropPreview');
+  if (files.length) {
+    var dt = new DataTransfer(); dt.items.add(files[0]);
+    document.getElementById('portraitFile').files = dt.files;
+    document.getElementById('portraitUrl').value = '';
+    pv.querySelector('img').src = URL.createObjectURL(files[0]);
+  } else {
+    var u = links.split('\n')[0];
+    document.getElementById('portraitUrl').value = u;
+    document.getElementById('portraitFile').value = '';
+    pv.querySelector('img').src = u;
+  }
+  pv.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 AdminKit.bindSheet(document.getElementById('sheetUrl'), document.querySelector('input[name=name]'), document.getElementById('plInput'), document.getElementById('sheetMsg'), document.getElementById('sheetRead'));
 </script>
