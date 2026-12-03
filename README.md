@@ -104,14 +104,17 @@ XAMPP 把這三樣打包成一個安裝檔，裝好之後你的電腦就能當�
          └─ ……
    ```
 
-   解壓縮出來若是下面這樣，要拿**裡面那一層**：
+   ❌ **常見錯誤**：把解壓縮出來的外層整個放進 `htdocs`，變成多包一層，網站會打不開：
 
    ```
-   trpg-archive-main          ← 外層，不要
-   └─ trpg-archive-main       ← 這一層才有 setup.php，拿這個
-      ├─ setup.php
-      └─ ……
+   htdocs
+   └─ trpg-archive
+      └─ trpg-archive-main   ← 多了一層，setup.php 被包在裡面
+         ├─ setup.php
+         └─ ……
    ```
+
+   解壓縮出來若有兩層 `trpg-archive-main`，要拿**裡面那一層**（有 `setup.php` 的那個）。
 5. **初始設定**：用瀏覽器開 `http://localhost/trpg-archive/setup.php`。
    - 第一步會問資料庫帳密：XAMPP 預設使用者是 `root`、密碼**留空**，直接按「建立」。
    - 資料庫和資料表會自動建立。
