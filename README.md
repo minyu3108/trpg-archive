@@ -92,10 +92,26 @@ XAMPP 把這三樣打包成一個安裝檔，裝好之後你的電腦就能當�
 1. **安裝 XAMPP**：到 [apachefriends.org](https://www.apachefriends.org/) 下載並安裝。
 2. **啟動服務**：開啟 XAMPP Control Panel，按 **Apache** 和 **MySQL** 的 Start，兩個都要變成綠色。
 3. **下載網站檔案**：在這個 GitHub 頁面右上方按綠色的 **Code** 按鈕，選 **Download ZIP**，再把下載的 zip 解壓縮。
-4. **放入網站**：
-   - 解壓縮後，一直點進資料夾，直到看到 `setup.php`、`index.php` 這些檔案，**這一層**才是網站資料夾。Windows 的「解壓縮全部」常會多包一層同名資料夾（`trpg-archive-main` 裡面還有一個 `trpg-archive-main`），要點進去才對。
-   - 把這個資料夾放到 `XAMPP 安裝位置\htdocs\` 底下，並改名成 `trpg-archive`（GitHub 下載的通常叫 `trpg-archive-main`，後面的 `-main` 要拿掉）。
-   - 放好後，`htdocs\trpg-archive\` 裡面應該直接看到 `setup.php`，而不是另一個資料夾。
+4. **放入網站**：解壓縮後，找到裡面有 `setup.php` 的那一層資料夾，放到 `htdocs` 底下並改名成 `trpg-archive`。
+   Windows 解壓縮常會多包一層，注意別把外層放進去。放好後要長這樣：
+
+   ```
+   XAMPP 安裝位置
+   └─ htdocs
+      └─ trpg-archive        ← 改名成這個（不要有 -main）
+         ├─ setup.php        ← 資料夾裡要直接看到這些檔案
+         ├─ index.php
+         └─ ……
+   ```
+
+   解壓縮出來若是下面這樣，要拿**裡面那一層**：
+
+   ```
+   trpg-archive-main          ← 外層，不要
+   └─ trpg-archive-main       ← 這一層才有 setup.php，拿這個
+      ├─ setup.php
+      └─ ……
+   ```
 5. **初始設定**：用瀏覽器開 `http://localhost/trpg-archive/setup.php`。
    - 第一步會問資料庫帳密：XAMPP 預設使用者是 `root`、密碼**留空**，直接按「建立」。
    - 資料庫和資料表會自動建立。
