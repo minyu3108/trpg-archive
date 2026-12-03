@@ -3,7 +3,7 @@ require __DIR__ . '/inc/boot.php';
 require __DIR__ . '/inc/images.php';
 
 $id = (int)($_GET['id'] ?? 0);
-$st = db()->prepare('SELECT c.*, p.file AS p_file, p.thumb AS p_thumb, p.nsfw AS p_nsfw FROM characters c LEFT JOIN images p ON p.id = c.portrait_id WHERE c.id = ?');
+$st = db()->prepare('SELECT c.*, p.file AS p_file, p.thumb AS p_thumb, p.nsfw AS p_nsfw, b.file AS bg_file FROM characters c LEFT JOIN images p ON p.id = c.portrait_id LEFT JOIN images b ON b.id = c.bg_id WHERE c.id = ?');
 $st->execute([$id]);
 $c = $st->fetch();
 if (!$c) {
@@ -45,6 +45,7 @@ foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
 
 page_head($c['name']);
 ?>
+<?php if (!empty($c['bg_file'])): ?><div class="cbg" style="background-image:url('<?= h(asset($c['bg_file'])) ?>')" aria-hidden="true"></div><?php endif; ?>
 <div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
 <?php if ($prevC): ?><span class="cn-arrows">
   <a class="cn-prev" id="cnPrev" href="<?= h(url('character.php?id=' . (int)$prevC['id'])) ?>" aria-label="上一位" title="上一位：<?= h($prevC['name']) ?>（鍵盤 ←）"><span class="cn-ar">‹</span></a>
@@ -55,7 +56,7 @@ page_head($c['name']);
     <?php if ($c['p_file']): ?>
       <a href="<?= h(asset($c['p_file'])) ?>" data-lb="<?= h(json_encode(['full' => asset($c['p_file']), 'title' => $c['name'], 'kind' => '立繪', 'source' => '', 'chars' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><img src="<?= h(asset($c['p_file'])) ?>" alt="<?= h($c['name']) ?>"></a>
     <?php else: ?><span class="ph big"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?>
-    <?php if (is_admin()): ?><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 更換立繪</button><?php endif; ?>
+    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button></div><?php endif; ?>
   </div>
   <div class="info">
     <h1><?= h($c['name']) ?></h1>
@@ -132,7 +133,7 @@ page_head($c['name']);
 <?php if (is_admin()):
     $pimgs = [];
     foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
-    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
 <details class="relbox">

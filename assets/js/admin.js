@@ -566,6 +566,36 @@
     if (btn) btn.addEventListener('click', function () { run(true); });
   };
 
+  /* ---- 整頁拖曳上傳：把圖片（或別的網頁上的圖）拖到頁面任何地方 ----
+     onDrop(files, 網址文字)。只要有一頁呼叫過，就會攔下整頁的拖放，避免瀏覽器直接打開圖片 */
+  window.AdminKit.pageDrop = function (label, onDrop) {
+    var ov = null, depth = 0, inner = false;
+    // 從這一頁自己拖出來的圖片或連結（例如拖動縮圖）不算上傳
+    document.addEventListener('dragstart', function () { inner = true; });
+    document.addEventListener('dragend', function () { inner = false; });
+    function wanted(e) {
+      if (inner) return false;
+      var t = e.dataTransfer && e.dataTransfer.types ? [].slice.call(e.dataTransfer.types) : [];
+      return t.indexOf('Files') > -1 || t.indexOf('text/uri-list') > -1;
+    }
+    function show() { if (ov) return; ov = el('div', 'dropall'); ov.appendChild(el('div', '', label)); document.body.appendChild(ov); }
+    function hide() { depth = 0; if (ov) { ov.parentNode.removeChild(ov); ov = null; } }
+    window.addEventListener('dragenter', function (e) { if (!wanted(e)) return; e.preventDefault(); depth++; show(); });
+    window.addEventListener('dragover', function (e) { if (!wanted(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    window.addEventListener('dragleave', function (e) { if (!ov) return; depth--; if (depth <= 0 || !e.relatedTarget) hide(); });
+    window.addEventListener('drop', function (e) {
+      if (!wanted(e)) return;
+      e.preventDefault(); hide();
+      var files = [].filter.call(e.dataTransfer.files || [], function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|gif|webp)$/i.test(f.name); });
+      var links = '';
+      if (!files.length) {
+        var u = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '';
+        links = u.split(/\r?\n/).filter(function (x) { return /^https?:\/\//i.test(x.trim()); }).join('\n');
+      }
+      if (files.length || links) onDrop(files, links);
+    });
+  };
+
   /* ---- 新增圖片頁 ---- */
   var up = document.getElementById('uploader');
   if (up) {
@@ -582,7 +612,10 @@
     ['dragleave', 'drop'].forEach(function (ev) {
       drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
     });
-    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) uploader.addFiles(e.dataTransfer.files); });
+    window.AdminKit.pageDrop('放開就上傳', function (fl, links) {
+      if (fl.length) uploader.addFiles(fl);
+      if (links) uploader.addUrls(links, document.getElementById('dl').checked);
+    });
     document.getElementById('addUrls').onclick = function () {
       var box = document.getElementById('urls');
       uploader.addUrls(box.value, document.getElementById('dl').checked);

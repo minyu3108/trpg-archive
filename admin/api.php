@@ -96,6 +96,10 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
+            $bid = (int)($_POST['id'] ?? 0);
+            db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, (int)($_POST['char'] ?? 0)]);
+            json_out(['ok' => true]);
         case 'portrait':
             set_portrait((int)($_POST['char'] ?? 0), (int)($_POST['id'] ?? 0));
             json_out(['ok' => true]);

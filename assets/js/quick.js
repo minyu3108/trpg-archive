@@ -30,56 +30,59 @@
     return l;
   }
 
-  /* ---------- 角色頁：點「更換立繪」挑一張這位角色的圖，或上傳新的 ---------- */
-  var pbtn = document.getElementById('pchange');
-  if (pbtn && window.CHAR_PORTRAIT) {
-    pbtn.onclick = function () {
-      var P = window.CHAR_PORTRAIT;
-      closeModal();
-      modal = el('div', 'qmodal');
-      var box = el('div', 'qbox');
-      box.appendChild(el('h3', '', '更換立繪：' + P.name));
-      var msg = el('div', 'dim', P.imgs.length ? '點一張圖就設為立繪（目前的立繪有外框標示）。' : '這位角色還沒有圖片，可以直接上傳。');
-      box.appendChild(msg);
-      function setIt(id) {
-        msg.textContent = '處理中…';
-        post({ do: 'portrait', char: P.char, id: id }).then(function (r) {
-          if (r.ok) location.reload(); else msg.textContent = r.msg || '設定失敗';
-        });
-      }
-      var grid = el('div', 'pgrid');
-      P.imgs.forEach(function (im) {
-        var b = el('button', 'pcell' + (im.id === P.current ? ' cur' : '') + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
-        var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
-        b.appendChild(i); b.appendChild(el('span', '', im.kind));
-        b.title = im.title;
-        b.onclick = function () { if (im.id !== P.current) setIt(im.id); else closeModal(); };
-        grid.appendChild(b);
+  /* ---------- 角色頁：挑一張這位角色的圖當立繪或背景，或上傳新的 ---------- */
+  function openPick(isBg) {
+    var P = window.CHAR_PORTRAIT;
+    var cur = isBg ? P.bg : P.current, what = isBg ? '背景' : '立繪';
+    closeModal();
+    modal = el('div', 'qmodal');
+    var box = el('div', 'qbox');
+    box.appendChild(el('h3', '', '更換' + what + '：' + P.name));
+    var msg = el('div', 'dim', P.imgs.length ? '點一張圖就設為' + what + '（目前的有外框標示）。' : '這位角色還沒有圖片，可以直接上傳。');
+    box.appendChild(msg);
+    function setIt(id) {
+      msg.textContent = '處理中…';
+      post({ do: isBg ? 'char_bg' : 'portrait', char: P.char, id: id }).then(function (r) {
+        if (r.ok) location.reload(); else msg.textContent = r.msg || '設定失敗';
       });
-      box.appendChild(grid);
-      var up = el('input'); up.type = 'file'; up.accept = 'image/*';
-      var upBtn = el('button', 'btn sm', '上傳並設為立繪'); upBtn.type = 'button';
-      upBtn.onclick = function () {
-        if (!up.files || !up.files[0]) { msg.textContent = '請先選擇圖片檔'; return; }
-        msg.textContent = '上傳中…';
-        var fd = new FormData();
-        fd.append('do', 'upload'); fd.append('kind', 'portrait'); fd.append('chars', String(P.char));
-        fd.append('file', up.files[0]); fd.append('csrf', APP.csrf);
-        K.send(fd).then(function (u) { if (u.ok) setIt(u.id); else msg.textContent = u.msg || '上傳失敗'; });
-      };
-      var row = el('div', 'actions'); row.appendChild(up); row.appendChild(upBtn);
-      box.appendChild(row);
-      var act = el('div', 'actions');
-      var none = el('button', 'btn ghost sm', '不使用立繪'); none.type = 'button';
-      none.onclick = function () { if (confirm('取消立繪？圖片仍會留在圖庫。')) setIt(0); };
-      var cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = closeModal;
-      act.appendChild(none); act.appendChild(cl);
-      box.appendChild(act);
-      modal.appendChild(box);
-      modal.addEventListener('mousedown', function (e) { if (e.target === modal) closeModal(); });
-      document.body.appendChild(modal);
-      document.body.style.overflow = 'hidden';
+    }
+    var grid = el('div', 'pgrid');
+    P.imgs.forEach(function (im) {
+      var b = el('button', 'pcell' + (im.id === cur ? ' cur' : '') + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
+      var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
+      b.appendChild(i); b.appendChild(el('span', '', im.kind));
+      b.title = im.title;
+      b.onclick = function () { if (im.id !== cur) setIt(im.id); else closeModal(); };
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+    var up = el('input'); up.type = 'file'; up.accept = 'image/*';
+    var upBtn = el('button', 'btn sm', '上傳並設為' + what); upBtn.type = 'button';
+    upBtn.onclick = function () {
+      if (!up.files || !up.files[0]) { msg.textContent = '請先選擇圖片檔'; return; }
+      msg.textContent = '上傳中…';
+      var fd = new FormData();
+      fd.append('do', 'upload'); fd.append('kind', isBg ? 'art' : 'portrait'); fd.append('chars', String(P.char));
+      fd.append('file', up.files[0]); fd.append('csrf', APP.csrf);
+      K.send(fd).then(function (u) { if (u.ok) setIt(u.id); else msg.textContent = u.msg || '上傳失敗'; });
     };
+    var row = el('div', 'actions'); row.appendChild(up); row.appendChild(upBtn);
+    box.appendChild(row);
+    var act = el('div', 'actions');
+    var none = el('button', 'btn ghost sm', '不使用' + what); none.type = 'button';
+    none.onclick = function () { if (confirm('取消' + what + '？圖片仍會留在圖庫。')) setIt(0); };
+    var cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = closeModal;
+    act.appendChild(none); act.appendChild(cl);
+    box.appendChild(act);
+    modal.appendChild(box);
+    modal.addEventListener('mousedown', function (e) { if (e.target === modal) closeModal(); });
+    document.body.appendChild(modal);
+    document.body.style.overflow = 'hidden';
+  }
+  if (window.CHAR_PORTRAIT) {
+    var pbtn = document.getElementById('pchange'), bbtn = document.getElementById('bgchange');
+    if (pbtn) pbtn.onclick = function () { openPick(false); };
+    if (bbtn) bbtn.onclick = function () { openPick(true); };
   }
 
   /* ---------- 角色快速編輯視窗 ---------- */
@@ -238,8 +241,14 @@
     fileIn.onchange = function () { uploader.addFiles(fileIn.files); fileIn.value = ''; };
     ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) uploader.addFiles(e.dataTransfer.files); });
+    // 檔案丟在上傳框裡或頁面任何地方，都交給下面的整頁拖曳處理（避免重複上傳）
     addUrl.onclick = function () { uploader.addUrls(urls.value, dl.checked); urls.value = ''; };
+    if (K.pageDrop) K.pageDrop(forSc ? '放開就上傳到這個劇本／活動' : '放開就上傳到這位角色', function (files, links) {
+      var box = qu.closest('details'); if (box) box.open = true;
+      if (files.length) uploader.addFiles(files);
+      if (links) uploader.addUrls(links, dl.checked);
+      qu.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     qu.appendChild(labelled('類型', kindSel));
     qu.appendChild(cw);

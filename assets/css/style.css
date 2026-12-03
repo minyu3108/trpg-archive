@@ -451,7 +451,8 @@ html[data-blur="off"] .tile.nsfw::after, html[data-blur="off"] .cell.nsfw .chk::
 body.is-admin.banding-page { user-select: none; }
 
 .portrait { position: relative; }
-.pchange { position: absolute; right: 8px; bottom: 8px; z-index: 3; border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer; background: var(--overlay-btn, rgba(0,0,0,.6)); color: #fff; }
+.pbtns { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; gap: 6px; }
+.pchange { border: 0; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer; background: var(--overlay-btn, rgba(0,0,0,.6)); color: #fff; }
 .pchange:hover { background: var(--accent); color: var(--accent-ink); }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 50vh; overflow: auto; margin: 10px 0; }
 .pcell { position: relative; border: 2px solid var(--line); border-radius: 8px; padding: 0; background: var(--panel); cursor: pointer; overflow: hidden; }
@@ -801,3 +802,10 @@ body { padding-bottom: var(--dockpad, 0px); }
 .spin { display: inline-block; width: .9em; height: .9em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.12em; margin-right: 6px; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading { color: var(--accent); font-weight: 600; }
+
+/* 角色頁背景圖 */
+.cbg { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center; opacity: .2; pointer-events: none; }
+[data-theme="dark"] .cbg { opacity: .16; }
+/* 整頁拖曳上傳 */
+.dropall { position: fixed; inset: 0; z-index: 200; background: rgba(15, 18, 16, .55); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.dropall div { border: 3px dashed #fff; border-radius: 16px; padding: 40px 56px; color: #fff; font-size: 1.25rem; font-weight: 600; text-align: center; }
