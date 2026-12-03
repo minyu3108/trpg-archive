@@ -21,7 +21,7 @@ $rows = db()->query(
         (SELECT GROUP_CONCAT(DISTINCT c.name ORDER BY c.sort_order, c.id SEPARATOR '、') FROM (
             SELECT ic.character_id, x.scenario_id FROM image_scenarios x JOIN image_characters ic ON ic.image_id = x.image_id JOIN images im ON im.id = x.image_id AND $nsfwOk
             UNION SELECT sc.character_id, y.scenario_id FROM story_scenarios y JOIN story_characters sc ON sc.story_id = y.story_id
-        ) t JOIN characters c ON c.id = t.character_id WHERE t.scenario_id = s.id) AS chars
+        ) t JOIN characters c ON c.id = t.character_id AND c.is_other = 0 WHERE t.scenario_id = s.id) AS chars
      FROM scenarios s ORDER BY s.name"
 )->fetchAll();
 if (!is_admin()) {   // 只有 NSFW 圖片的劇本／活動，登入前不列出

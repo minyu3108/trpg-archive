@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '') === 'delete') {
     $id = (int)($_POST['id'] ?? 0);
-    db()->prepare('DELETE FROM characters WHERE id = ?')->execute([$id]);
+    db()->prepare('DELETE FROM characters WHERE id = ? AND is_other = 0')->execute([$id]);
     flash('已刪除角色（它的圖片仍保留在圖庫，只是移除了標記）');
     redirect(url('admin/characters.php'));
 }
@@ -25,6 +25,7 @@ $rows = db()->query(
     'SELECT c.*, p.file AS p_file, p.thumb AS p_thumb,
             (SELECT COUNT(*) FROM image_characters ic WHERE ic.character_id = c.id) AS img_count
      FROM characters c LEFT JOIN images p ON p.id = c.portrait_id
+     WHERE c.is_other = 0
      ORDER BY c.sort_order, c.id'
 )->fetchAll();
 attach_players($rows);

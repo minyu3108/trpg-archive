@@ -7,6 +7,7 @@ $chars = db()->query(
             (SELECT COUNT(*) FROM image_characters ic JOIN images ii ON ii.id = ic.image_id WHERE ic.character_id = c.id AND ' . nsfw_cond('ii') . ') AS img_count,
             (SELECT UNIX_TIMESTAMP(MAX(i2.created_at)) FROM image_characters ic2 JOIN images i2 ON i2.id = ic2.image_id WHERE ic2.character_id = c.id AND ' . nsfw_cond('i2') . ') AS last_img
      FROM characters c LEFT JOIN images p ON p.id = c.portrait_id
+     WHERE c.is_other = 0
      ORDER BY c.sort_order, c.id'
 )->fetchAll();
 attach_players($chars);

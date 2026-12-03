@@ -21,6 +21,9 @@ function save_bgm($id, array $d) {
         $pdo->prepare('INSERT INTO bgms (title, url, yt_id, note, sort_order) VALUES (?, ?, ?, ?, ?)')->execute([$title, $url, $yt, $note, $sort]);
         $id = (int)$pdo->lastInsertId();
     }
+    if (array_key_exists('lyrics', $d) || array_key_exists('lyrics_src', $d)) {
+        $pdo->prepare('UPDATE bgms SET lyrics = ?, lyrics_src = ? WHERE id = ?')->execute([mb_substr(rich_clean($d['lyrics'] ?? ''), 0, 400000), mb_substr(trim((string)($d['lyrics_src'] ?? '')), 0, 500), $id]);
+    }
     if (array_key_exists('chars', $d)) tag_bgm($id, (array)$d['chars']);
     if (array_key_exists('sc', $d)) tag_bgm_scenarios($id, $d['sc']);
     return [$id, null];
@@ -81,7 +84,7 @@ function bgm_query(array $f, $page = 1, $per = 200) {
 }
 
 /** 一首 BGM 的列：小縮圖＋標題＋標籤＋播放／加入佇列。data-bgm 給播放器用 */
-function bgm_row_html($b, $admin) {
+function bgm_row_html($b, $admin, $onLyrics = false) {
     $data = h(json_encode(['id' => (int)$b['id'], 'yt' => $b['yt_id'], 'title' => $b['title']], JSON_UNESCAPED_UNICODE));
     $o = '<div class="bgm-row" data-bgm="' . $data . '">'
        . '<button type="button" class="bgm-thumb" data-bgm-act="play" title="播放"><img src="' . h(youtube_thumb($b['yt_id'])) . '" alt="" loading="lazy"><span><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>'
@@ -92,6 +95,7 @@ function bgm_row_html($b, $admin) {
     if (trim((string)$b['note']) !== '') $o .= '<p class="sum">' . h(mb_strimwidth(trim($b['note']), 0, 120, '…', 'UTF-8')) . '</p>';
     $o .= '</div><div class="bgm-acts"><button type="button" class="btn sm" data-bgm-act="queue" title="加入播放佇列">＋ 佇列</button>'
         . '<a class="btn sm ghost" href="' . h($b['url']) . '" target="_blank" rel="noopener noreferrer" title="在 YouTube 開啟">↗</a>';
+    if (!$onLyrics && trim((string)($b['lyrics'] ?? '')) !== '') $o .= '<a class="btn sm ghost" href="' . h(url('bgm_lyrics.php?id=' . (int)$b['id'])) . '">歌詞</a>';
     if ($admin) $o .= '<a class="btn sm ghost" href="' . h(url('admin/bgm_edit.php?id=' . (int)$b['id'])) . '">編輯</a>';
     return $o . '</div></div>';
 }

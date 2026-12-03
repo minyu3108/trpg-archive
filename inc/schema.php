@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 11;
+const SCHEMA_VER = 13;
 
 function schema_sql() {
     return [
@@ -190,6 +190,15 @@ function run_schema(PDO $pdo) {
     // 版本 10：圖片日期（時間軸用）。taken_src 為 NULL＝還沒找過
     ensure_column($pdo, 'images', 'taken_at', 'DATETIME NULL DEFAULT NULL');
     ensure_column($pdo, 'images', 'taken_src', 'VARCHAR(10) NULL DEFAULT NULL');
+    // 版本 12：BGM 的歌詞（Markdown）與歌詞來源
+    ensure_column($pdo, 'bgms', 'lyrics', 'MEDIUMTEXT NULL');
+    ensure_column($pdo, 'bgms', 'lyrics_src', "VARCHAR(500) NOT NULL DEFAULT ''");
+    // 版本 13：隱藏版「其他」角色標籤（is_other = 1）。可以標在圖片、故事、影片、BGM 上，但不出現在角色列表、換角色箭頭、關係圖
+    ensure_column($pdo, 'characters', 'is_other', 'TINYINT(1) NOT NULL DEFAULT 0');
+    if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) {
+        $pdo->exec("UPDATE characters SET is_other = 1, sort_order = 999999 WHERE name = '其他' ORDER BY id LIMIT 1");   // 已經自己建過同名的，就直接沿用
+        if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) $pdo->exec("INSERT INTO characters (name, sort_order, is_other) VALUES ('其他', 999999, 1)");
+    }
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);
 }
 

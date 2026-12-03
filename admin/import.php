@@ -125,7 +125,7 @@ page_head('匯入角色', ['admin' => true, 'active' => 'import']);
   </form>
 <?php else: ?>
   <?php if ($step === 'preview'): ?><div class="flash err">沒有讀到任何內容，請確認格式。</div><?php foreach ($skipped as $sk): ?><div class="flash err">略過：<?= h($sk[0]) ?>　<?= h($sk[1]) ?></div><?php endforeach; endif; ?>
-  <p>一行一位角色，可以直接從試算表複製幾欄貼上。格式是「角色名稱　角色卡連結　PL」：網址前面的文字是名稱（名稱後面再多一欄會當作別名），網址後面的文字是 PL（一位），可以省略。<b>只貼網址也可以</b>，名稱和 PL 會從試算表的「角色」「玩家」欄位讀取（網址要指向人物卡分頁，試算表需設成「知道連結的任何人可檢視」）。</p>
+  <p>一行一位角色，可以直接從試算表複製幾欄貼上。格式是「角色名稱　角色卡連結　PL」：網址前面的文字是名稱（名稱後面再多一欄會當作別名），網址後面的文字是 PL（一位），可以省略。<b>只貼網址也可以</b>，名稱和 PL 會從試算表的「角色」「玩家」欄位讀取（網址不用指向人物卡分頁，網站會自己找；試算表需設成「知道連結的任何人可檢視」）。</p>
   <pre class="eg">凌霄	https://docs.google.com/spreadsheets/d/…	小明
 Anna Holt	安娜	https://docs.google.com/spreadsheets/d/…	阿華
 只有名稱的角色

@@ -50,28 +50,72 @@ function sheet_extract($csv) {
     return $out;
 }
 
-/** 讀取試算表資訊。回傳 [['name'=>, 'pl'=>]|null, 錯誤訊息|null]；同一次登入內相同網址只讀一次 */
+/** 讀一個分頁的 CSV 並找「角色」「玩家」。回傳 [info|null, 錯誤文字, 是否需要登入] */
+function sheet_try_tab($id, $gid) {
+    $csvUrl = 'https://docs.google.com/spreadsheets/d/' . $id . '/gviz/tq?tqx=out:csv' . ($gid !== null ? '&gid=' . $gid : '');
+    $err = '';
+    $tmp = fetch_url_to_tmp($csvUrl, $err);
+    if (!$tmp) return [null, $err, false];
+    $body = (string)file_get_contents($tmp);
+    @unlink($tmp);
+    $head = strtolower(ltrim($body));
+    if (strpos($head, '<!doctype html') === 0 || strpos($head, '<html') === 0) return [null, '', true];
+    $info = sheet_extract($body);
+    if ($info['name'] === '' && $info['pl'] === '') return [null, '', false];
+    return [$info, '', false];
+}
+
+/** 列出試算表的所有分頁 gid（讀試算表的網頁原始碼，找不到就回傳空陣列） */
+function sheet_list_gids($id) {
+    foreach (['/htmlview', '/edit'] as $suffix) {
+        $err = '';
+        $tmp = fetch_url_to_tmp('https://docs.google.com/spreadsheets/d/' . $id . $suffix, $err);
+        if (!$tmp) continue;
+        $html = (string)file_get_contents($tmp);
+        @unlink($tmp);
+        $found = [];
+        foreach (['/sheet-button-(\d+)/', '/[?&#;]gid=(\d+)/', '/"sheetId"\s*:\s*(\d+)/', '/\\\\?"gid\\\\?"\s*:\s*\\\\?"?(\d+)/'] as $re) {
+            if (preg_match_all($re, $html, $m)) foreach ($m[1] as $g) $found[$g] = true;
+        }
+        if ($found) return array_slice(array_map('strval', array_keys($found)), 0, 30);
+    }
+    return [];
+}
+
+/**
+ * 讀取試算表資訊。回傳 [['name'=>, 'pl'=>]|null, 錯誤訊息|null]；同一次登入內相同網址只讀一次。
+ * 網址有 gid 時先讀那個分頁；沒有 gid、或那個分頁裡沒有「角色」「玩家」欄位時，會逐一嘗試其他分頁，找到人物卡為止。
+ */
 function sheet_fetch_info($url) {
     $p = sheet_parse_url($url);
     if (!$p) return [null, '不是 Google 試算表網址'];
     $key = $p[0] . ':' . ($p[1] === null ? '' : $p[1]);
     if (isset($_SESSION['sheet_cache'][$key])) return $_SESSION['sheet_cache'][$key];
-    $csvUrl = 'https://docs.google.com/spreadsheets/d/' . $p[0] . '/gviz/tq?tqx=out:csv' . ($p[1] !== null ? '&gid=' . $p[1] : '');
-    $err = '';
-    $tmp = fetch_url_to_tmp($csvUrl, $err);
-    if (!$tmp) {
-        $res = [null, '讀不到這份試算表：' . $err . '（請確認分享設定是「知道連結的任何人可檢視」）'];
-    } else {
-        $body = (string)file_get_contents($tmp);
-        @unlink($tmp);
-        if (stripos(ltrim($body), '<!doctype html') === 0 || stripos(ltrim($body), '<html') === 0) {
-            $res = [null, '讀不到這份試算表（需要登入）。請把分享設定改成「知道連結的任何人可檢視」'];
-        } else {
-            $info = sheet_extract($body);
-            $res = $info['name'] === '' && $info['pl'] === ''
-                ? [null, '這個分頁裡沒找到「角色」或「玩家」欄位。網址要指向人物卡那一個分頁（網址裡有 gid=）']
-                : [$info, null];
+    $res = null;
+    $tried = [];
+    $order = [$p[1]];   // 網址指定的分頁（沒指定就是第一個分頁）
+    $pending = true;    // 還沒列出其他分頁
+    $loginNeeded = false; $netErr = '';
+    for ($i = 0; $i < count($order) && $i < 31; $i++) {
+        $gid = $order[$i];
+        $tk = $gid === null ? '_' : $gid;
+        if (isset($tried[$tk])) continue;
+        $tried[$tk] = true;
+        list($info, $err, $login) = sheet_try_tab($p[0], $gid);
+        if ($login) { $loginNeeded = true; break; }
+        if ($err !== '') { $netErr = $err; if ($i === 0) break; continue; }
+        if ($info && $info['name'] !== '') { $res = [$info, null]; break; }
+        if ($info && $res === null) $res = [$info, null];   // 只有 PL 沒有名稱：先留著，繼續找更好的
+        if ($pending) {
+            $pending = false;
+            foreach (sheet_list_gids($p[0]) as $g) $order[] = $g;
         }
+    }
+    if ($res !== null && $res[0]['name'] === '' && $res[0]['pl'] === '') $res = null;
+    if ($res === null) {
+        if ($loginNeeded) $res = [null, '讀不到這份試算表（需要登入）。請把分享設定改成「知道連結的任何人可檢視」'];
+        elseif ($netErr !== '' && count($tried) <= 1) $res = [null, '讀不到這份試算表：' . $netErr . '（請確認分享設定是「知道連結的任何人可檢視」）'];
+        else $res = [null, '整份試算表裡沒找到「角色」或「玩家」欄位。可以在網址後面加上人物卡分頁的 gid=，或在網址前面自己寫上名稱'];
     }
     if ($res[0] !== null && isset($_SESSION)) $_SESSION['sheet_cache'][$key] = $res;   // 只快取成功的結果
     return $res;

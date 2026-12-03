@@ -16,7 +16,6 @@ $one = [$s];
 attach_story_chars($one);
 attach_story_scenarios($one);
 $s = $one[0];
-$paras = preg_split('/(?:\r?\n){2,}/', trim((string)$s['body']));
 
 page_head($s['title'], ['active' => 'stories']);
 ?>
@@ -35,7 +34,7 @@ page_head($s['title'], ['active' => 'stories']);
   <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
   <?php if (trim((string)$s['body']) !== ''): ?>
   <div class="story-body">
-    <?php foreach ($paras as $p): ?><p><?= nl2br(h($p)) ?></p><?php endforeach; ?>
+    <?= rich_render($s['body']) ?>
   </div>
   <?php endif; ?>
 </article>

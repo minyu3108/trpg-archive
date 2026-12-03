@@ -2,13 +2,14 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'other' => '其他'];
+const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'other' => '其他'];
 
 require __DIR__ . '/schema.php';
 require __DIR__ . '/chars.php';
 require __DIR__ . '/stories.php';
 require __DIR__ . '/videos.php';
 require __DIR__ . '/bgm.php';
+require_once __DIR__ . '/rich.php';
 require __DIR__ . '/scenarios.php';
 require __DIR__ . '/sheets.php';
 require __DIR__ . '/meta.php';

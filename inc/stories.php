@@ -38,7 +38,7 @@ function save_story($id, array $d) {
     if ($date === false) return [0, '日期格式請用 2026-11-16 這樣的寫法'];
     $pdo = db();
     $id = (int)$id;
-    $args = [mb_substr($title, 0, 200), mb_substr($url, 0, 500), (string)(isset($d['summary']) ? $d['summary'] : ''), (string)(isset($d['body']) ? $d['body'] : ''), $date];
+    $args = [mb_substr($title, 0, 200), mb_substr($url, 0, 500), (string)(isset($d['summary']) ? $d['summary'] : ''), rich_clean(isset($d['body']) ? $d['body'] : ''), $date];
     if ($id) {
         $st = $pdo->prepare('SELECT 1 FROM stories WHERE id = ?');
         $st->execute([$id]);

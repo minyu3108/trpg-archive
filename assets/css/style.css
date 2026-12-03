@@ -712,3 +712,44 @@ body { padding-bottom: var(--dockpad, 0px); }
 .btn .ic { margin-right: 4px; }
 .bgm-ib .ic { display: block; width: 1.15em; height: 1.15em; }
 .bgm-thumb span .ic { width: 1.4em; height: 1.4em; }
+
+/* 歌詞頁（Markdown） */
+.lyrics { max-width: 40em; margin: var(--sp-3, 18px) 0; font-size: 1.05rem; line-height: 1.9; overflow-wrap: anywhere; }
+.lyrics p { margin: 0 0 1.2em; }
+.lyrics h2, .lyrics h3, .lyrics h4, .lyrics h5, .lyrics h6 { margin: 1.6em 0 .6em; line-height: 1.4; }
+.lyrics h2 { font-size: 1.25rem; } .lyrics h3 { font-size: 1.1rem; } .lyrics h4, .lyrics h5, .lyrics h6 { font-size: 1rem; color: var(--dim); }
+.lyrics blockquote { margin: 0 0 1.2em; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); color: var(--dim); }
+.lyrics blockquote p:last-child { margin-bottom: 0; }
+.lyrics ul, .lyrics ol { margin: 0 0 1.2em; padding-left: 1.4em; }
+.lyrics hr { border: 0; border-top: 1px solid var(--line, var(--bg2)); margin: 1.6em 0; }
+.lyrics code { background: var(--bg2); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+.lyrics pre { background: var(--bg2); padding: 10px 12px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+.lyrics pre code { background: none; padding: 0; }
+.lyrics-src { font-size: var(--fs-meta, .85rem); color: var(--dim); margin: 0 0 var(--sp-3, 18px); }
+
+/* 站內富文字：故事全文與歌詞共用的內容樣式 */
+.story-body h2, .story-body h3, .story-body h4, .story-body h5, .story-body h6 { margin: 1.6em 0 .6em; line-height: 1.4; }
+.story-body h2 { font-size: 1.25rem; } .story-body h3 { font-size: 1.1rem; } .story-body h4, .story-body h5, .story-body h6 { font-size: 1rem; color: var(--dim); }
+.story-body blockquote { margin: 0 0 1.2em; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent); color: var(--dim); }
+.story-body ul, .story-body ol { margin: 0 0 1.2em; padding-left: 1.4em; }
+.story-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.6em 0; }
+.story-body pre, .lyrics pre { background: var(--bg2); padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
+.story-body mark, .lyrics mark { background: rgba(255, 208, 0, .4); color: inherit; padding: 0 .15em; border-radius: 3px; }
+.lyrics div { margin: 0; }
+.story-body div { margin: 0 0 1.1em; }
+
+/* 編輯器 */
+.rich .re-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; position: sticky; top: 55px; z-index: 10; }
+.rich .re-bar.src .re-fmt { opacity: .35; pointer-events: none; }
+.rich .re-g { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.rich .re-b { border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 6px; padding: 3px 9px; min-height: 30px; min-width: 30px; font: inherit; font-size: .88rem; cursor: pointer; }
+.rich .re-b:hover { border-color: var(--accent); }
+.rich .re-bold { font-weight: 800; } .rich .re-ital { font-style: italic; } .rich .re-und { text-decoration: underline; } .rich .re-strk { text-decoration: line-through; }
+.rich .re-sel { width: auto; min-height: 30px; padding: 2px 6px; font-size: .88rem; }
+.rich .re-lab { font-size: .8rem; color: var(--dim); margin-right: 2px; }
+.rich .re-sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); padding: 0; cursor: pointer; font-size: .8rem; line-height: 1; color: var(--dim); background: var(--field); }
+.rich .re-sw:hover { outline: 2px solid var(--accent); }
+.rich .re-color { width: 30px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.rich .re-area { min-height: 16em; max-width: none; margin: 0; padding: 14px 16px; background: var(--field); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); outline: none; overflow-wrap: anywhere; }
+.rich .re-area:focus { border-color: var(--accent); }
+.rich textarea.mono { border-radius: 0 0 var(--radius) var(--radius); border-top: 0; min-height: 16em; }

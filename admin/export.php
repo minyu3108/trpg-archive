@@ -74,7 +74,7 @@ function img_rel_ok($rel) {
 $pdo = db();
 $chars = $pdo->query('SELECT c.id, c.name, c.name_sub, c.sheet_url, c.note, c.sort_order, pi.file AS portrait,
         (SELECT COUNT(*) FROM image_characters x WHERE x.character_id = c.id) AS img_count
-    FROM characters c LEFT JOIN images pi ON pi.id = c.portrait_id ORDER BY c.sort_order, c.id')->fetchAll();
+    FROM characters c LEFT JOIN images pi ON pi.id = c.portrait_id WHERE c.is_other = 0 ORDER BY c.sort_order, c.id')->fetchAll();
 attach_players($chars);
 $totalImgs = (int)$pdo->query('SELECT COUNT(*) FROM images')->fetchColumn();
 $totalStories = (int)$pdo->query('SELECT COUNT(*) FROM stories')->fetchColumn();
@@ -189,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $rows[] = [$s['id'], $s['title'], story_date($s), implode('、', $names), $s['url'], $s['summary']];
                         if (trim((string)$s['body']) !== '') {
                             $txt = $s['title'] . "\r\n日期：" . story_date($s) . "\r\n角色：" . implode('、', $names) . "\r\n" . ($s['url'] !== '' ? "連結：" . $s['url'] . "\r\n" : '')
-                                . (trim((string)$s['summary']) !== '' ? "\r\n" . $s['summary'] . "\r\n" : '') . "\r\n" . str_replace(["\r\n", "\r", "\n"], "\r\n", (string)$s['body']) . "\r\n";
+                                . (trim((string)$s['summary']) !== '' ? "\r\n" . $s['summary'] . "\r\n" : '') . "\r\n" . str_replace(["\r\n", "\r", "\n"], "\r\n", rich_to_text($s['body'])) . "\r\n";
                             $zip->addFromString('stories/' . story_date($s) . '_' . safe_name($s['title'], 50) . '_' . (int)$s['id'] . '.txt', "\xEF\xBB\xBF" . $txt);
                         }
                         $n++;

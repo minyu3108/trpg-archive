@@ -35,7 +35,7 @@ if ($coRows) {
 }
 $scList = char_scenarios($id, 10);
 // 上一位／下一位（跟首頁同一個順序，頭尾相接）
-$order = db()->query('SELECT id, name FROM characters ORDER BY sort_order, id')->fetchAll();
+$order = db()->query('SELECT id, name FROM characters WHERE is_other = 0 ORDER BY sort_order, id')->fetchAll();
 $prevC = $nextC = null;
 foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
     if (count($order) > 1) { $prevC = $order[($i - 1 + count($order)) % count($order)]; $nextC = $order[($i + 1) % count($order)]; }

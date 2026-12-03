@@ -340,7 +340,7 @@ function detect_characters($text) {
     $text = mb_strtolower(rawurldecode((string)$text));
     if ($text === '') return [[], []];
     $cands = [];
-    foreach (db()->query('SELECT id, name, name_sub FROM characters')->fetchAll() as $c) {
+    foreach (db()->query('SELECT id, name, name_sub FROM characters WHERE is_other = 0')->fetchAll() as $c) {
         $keys = array_merge([$c['name']], preg_split('/[\s、,，]+/u', (string)$c['name_sub'], -1, PREG_SPLIT_NO_EMPTY));
         foreach ($keys as $k) {
             $k = mb_strtolower(trim($k));

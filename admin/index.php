@@ -4,12 +4,12 @@ require __DIR__ . '/../inc/images.php';
 require_admin();
 
 $n = db()->query(
-    'SELECT (SELECT COUNT(*) FROM characters) AS chars,
+    'SELECT (SELECT COUNT(*) FROM characters WHERE is_other = 0) AS chars,
             (SELECT COUNT(*) FROM images) AS imgs,
             (SELECT COUNT(*) FROM stories) AS stories,
             (SELECT COUNT(*) FROM images i WHERE NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id)) AS untagged,
-            (SELECT COUNT(*) FROM characters WHERE portrait_id IS NULL) AS nopic,
-            (SELECT COUNT(*) FROM characters WHERE sheet_url = \'\') AS nosheet'
+            (SELECT COUNT(*) FROM characters WHERE is_other = 0 AND portrait_id IS NULL) AS nopic,
+            (SELECT COUNT(*) FROM characters WHERE is_other = 0 AND sheet_url = \'\') AS nosheet'
 )->fetch();
 
 $upDir = ROOT . '/uploads';

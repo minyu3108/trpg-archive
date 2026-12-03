@@ -131,9 +131,11 @@ function char_cooccur_map($only = 0, $limit = 20) {
             SELECT x.character_id, y.character_id, COUNT(*) FROM story_characters x JOIN story_characters y ON y.story_id = x.story_id AND y.character_id <> x.character_id' . $w . ' GROUP BY x.character_id, y.character_id
          ) t GROUP BY a, b ORDER BY a, n DESC'
     )->fetchAll();
+    $oth = array_flip(array_map('intval', db()->query('SELECT id FROM characters WHERE is_other = 1')->fetchAll(PDO::FETCH_COLUMN)));
     $out = [];
     foreach ($rows as $r) {
         $a = (int)$r['a'];
+        if (isset($oth[$a]) || isset($oth[(int)$r['b']])) continue;   // 「其他」不列入共同出現
         if (!isset($out[$a])) $out[$a] = [];
         if (!$limit || count($out[$a]) < $limit) $out[$a][] = [(int)$r['b'], (int)$r['n']];
     }

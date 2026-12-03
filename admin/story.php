@@ -66,7 +66,7 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
   <label>外部連結（Google 文件、噗浪、AO3 等，選填）<input name="url" type="url" value="<?= h($v['url']) ?>" placeholder="https://…"></label>
   <label>日期（選填，列表依日期排序；沒填就用建立日）<input name="written_at" type="date" value="<?= h((string)$v['written_at']) ?>"></label>
   <label>簡介（選填，會顯示在列表上）<textarea name="summary" rows="3"><?= h($v['summary']) ?></textarea></label>
-  <label>站內全文（選填；空一行分段。有填的話，列表會連到站內閱讀頁）<textarea name="body" rows="18" class="mono"><?= h($v['body']) ?></textarea></label>
+  <?= rich_editor_field('body', '站內全文（選填；有填的話，列表會連到站內閱讀頁。上方工具列可以改粗體、顏色、字級、標題等）', $v['body'], ['class' => 'story-body', 'sep' => 'p', 'file' => true, 'rows' => 18]) ?>
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
 
@@ -77,4 +77,4 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
 <?php endif; ?>
 <?= scenario_datalist() ?>
 <?= chars_for_js() ?>
-<?php page_foot(['assets/js/admin.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/richedit.js']); ?>

@@ -14,7 +14,7 @@ if ($id) {
     $selected = array_map(function ($x) { return $x['id']; }, $one[0]['chars']);
     $scText = implode('、', sc_names($one[0]['sc']));
 }
-$f = $v ?: ['title' => '', 'url' => '', 'note' => '', 'sort_order' => 0];
+$f = $v ?: ['title' => '', 'url' => '', 'note' => '', 'sort_order' => 0, 'lyrics' => '', 'lyrics_src' => ''];
 $err = '';
 if (!$id && isset($_GET['c'])) $selected = ids([$_GET['c']]);
 if (!$id && isset($_GET['sc'])) $scText = mb_substr(trim((string)$_GET['sc']), 0, 300);
@@ -30,7 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('bgm.php'));
     } else {
         $f = ['title' => (string)($_POST['title'] ?? ''), 'url' => (string)($_POST['url'] ?? ''), 'note' => (string)($_POST['note'] ?? ''),
-              'sort_order' => (int)($_POST['sort_order'] ?? 0)];
+              'sort_order' => (int)($_POST['sort_order'] ?? 0),
+              'lyrics' => (string)($_POST['lyrics'] ?? ''), 'lyrics_src' => (string)($_POST['lyrics_src'] ?? '')];
         $selected = ids($_POST['chars'] ?? []);
         $scText = (string)($_POST['sc'] ?? '');
         list($vid, $verr) = save_bgm($id, $f + ['chars' => $selected, 'sc' => parse_pl($scText)]);
@@ -51,6 +52,8 @@ page_head($v ? '編輯 BGM' : '新增 BGM', ['admin' => true, 'active' => 'bgm']
   <div class="field"><span class="lbl">角色標籤</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode(array_values($selected))) ?>"></div></div>
   <label>劇本／活動標籤（選填，多個用「、」分開；打字會跳出已有的）<input name="sc" value="<?= h($scText) ?>" list="scList" autocomplete="off" maxlength="300"></label>
   <label>備註（選填，例如哪一幕用、哪個角色的主題曲）<textarea name="note" rows="4"><?= h((string)$f['note']) ?></textarea></label>
+  <?= rich_editor_field('lyrics', '歌詞（選填；Enter 是換行、空一行是分段。上方工具列可以改粗體、顏色、字級、標題等）', (string)($f['lyrics'] ?? ''), ['class' => 'lyrics', 'sep' => 'div', 'file' => true, 'rows' => 16]) ?>
+  <label>歌詞來源（選填，網址或文字都可以，例如歌詞網站、作詞者）<input name="lyrics_src" value="<?= h((string)($f['lyrics_src'] ?? '')) ?>" maxlength="500"></label>
   <label>排序（數字小的在前面，一樣就新加入的在前）<input name="sort_order" type="number" value="<?= (int)$f['sort_order'] ?>" style="width:100px"></label>
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
@@ -61,4 +64,4 @@ page_head($v ? '編輯 BGM' : '新增 BGM', ['admin' => true, 'active' => 'bgm']
 <?php endif; ?>
 <?= scenario_datalist() ?>
 <?= chars_for_js() ?>
-<?php page_foot(['assets/js/admin.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/richedit.js']); ?>
