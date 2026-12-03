@@ -173,3 +173,43 @@ function char_scenarios($charId, $limit = 12) {
     $st->execute([$charId, $charId, $charId]);
     return $st->fetchAll();
 }
+
+/**
+ * 把「劇本／活動＋日期」的資料列整理成時間軸項目（新→舊）。
+ * 每列是 [劇本id, 劇本名, 日期字串, 日期是否可靠]；同一個劇本只留一筆，優先用可靠日期，沒有才用上傳／建立日估計。
+ */
+function char_timeline_build(array $rows) {
+    $per = [];
+    foreach ($rows as $r) {
+        $ts = strtotime((string)$r[2]);
+        if (!$ts) continue;
+        $per[(int)$r[0]]['name'] = (string)$r[1];
+        $per[(int)$r[0]]['l'][] = [$ts, (int)$r[3]];
+    }
+    $out = [];
+    foreach ($per as $sid => $p) {
+        $real = array_filter($p['l'], function ($x) { return $x[1]; });
+        $use = $real ?: $p['l'];
+        $t = array_map(function ($x) { return $x[0]; }, $use);
+        $out[] = ['id' => $sid, 'name' => $p['name'], 'from' => min($t), 'to' => max($t), 'approx' => !$real, 'n' => count($p['l'])];
+    }
+    usort($out, function ($a, $b) { return $b['from'] <=> $a['from']; });
+    return $out;
+}
+
+/** 某位角色出現過的劇本／活動時間軸（只看標記了這位角色的圖片、影片、故事的日期） */
+function char_timeline($charId) {
+    $sql = 'SELECT s.id, s.name, COALESCE(im.taken_at, im.created_at) AS d, (im.taken_src IS NOT NULL AND im.taken_src <> \'\' AND im.taken_at IS NOT NULL) AS rel
+              FROM image_characters ic JOIN image_scenarios x ON x.image_id = ic.image_id JOIN scenarios s ON s.id = x.scenario_id JOIN images im ON im.id = ic.image_id AND ' . nsfw_cond('im') . ' WHERE ic.character_id = ?
+            UNION ALL
+            SELECT s.id, s.name, COALESCE(v.shot_at, v.created_at), (v.shot_at IS NOT NULL)
+              FROM video_characters vc JOIN video_scenarios w ON w.video_id = vc.video_id JOIN scenarios s ON s.id = w.scenario_id JOIN videos v ON v.id = vc.video_id WHERE vc.character_id = ?
+            UNION ALL
+            SELECT s.id, s.name, COALESCE(st.written_at, st.created_at), (st.written_at IS NOT NULL)
+              FROM story_characters sc JOIN story_scenarios y ON y.story_id = sc.story_id JOIN scenarios s ON s.id = y.scenario_id JOIN stories st ON st.id = sc.story_id WHERE sc.character_id = ?';
+    $q = db()->prepare($sql);
+    $q->execute([$charId, $charId, $charId]);
+    $rows = [];
+    foreach ($q->fetchAll() as $r) $rows[] = [$r['id'], $r['name'], $r['d'], $r['rel']];
+    return char_timeline_build($rows);
+}

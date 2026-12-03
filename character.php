@@ -34,6 +34,7 @@ if ($coRows) {
     foreach (array_slice($coRows, 0, 8) as $r) if (isset($nm[$r[0]])) $coChars[] = ['id' => $r[0], 'name' => $nm[$r[0]], 'n' => $r[1]];
 }
 $scList = char_scenarios($id, 10);
+$tl = char_timeline($id);
 // 上一位／下一位（跟首頁同一個順序，頭尾相接）
 $order = db()->query('SELECT id, name FROM characters WHERE is_other = 0 ORDER BY sort_order, id')->fetchAll();
 $prevC = $nextC = null;
@@ -60,7 +61,17 @@ page_head($c['name']);
     <h1><?= h($c['name']) ?></h1>
     <?php if ($c['name_sub'] !== ''): ?><p class="sub"><?= h($c['name_sub']) ?></p><?php endif; ?>
     <?php if ($c['pl']): ?><p class="pls"><span class="dim">PL</span> <?php foreach ($c['pl'] as $p): ?><a class="pl" href="<?= h(url('?pl=' . (int)$p['id'])) ?>"><?= h($p['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
-    <?php if ($scList): ?><p class="pls"><span class="dim">劇本／活動</span> <?php foreach ($scList as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
+    <?php if ($tl): ?>
+    <div class="ctl">
+      <div class="ctl-h"><span class="dim">時間軸</span> <small class="dim"><?= count($tl) ?> 個劇本／活動</small> <a class="dim relink" href="<?= h(url('timeline.php?c=' . $id)) ?>">完整時間軸 ›</a></div>
+      <ol class="ctl-l">
+      <?php foreach ($tl as $e):
+          $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']); ?>
+        <li><a href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>"><time class="dim"><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?></time><b><?= h($e['name']) ?></b><span class="dim"><?= (int)$e['n'] ?> 筆</span></a></li>
+      <?php endforeach; ?>
+      </ol>
+    </div>
+    <?php elseif ($scList): ?><p class="pls"><span class="dim">劇本／活動</span> <?php foreach ($scList as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
     <div class="actions">
       <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer">開啟角色卡 ↗</a><?php endif; ?>
       <a class="btn" href="<?= h(url('gallery.php?c=' . $id)) ?>">在圖庫中檢視</a>
