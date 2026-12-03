@@ -1,7 +1,11 @@
 <?php
 require __DIR__ . '/../inc/boot.php';
 require __DIR__ . '/../inc/images.php';
+require __DIR__ . '/../inc/storezip.php';
+require __DIR__ . '/../inc/update.php';
 require_admin();
+list($upd) = update_latest(false);   // 6 小時內查過就用暫存，不會每次都連 GitHub
+$updNew = $upd && ver_newer($upd['tag'], APP_VERSION);
 
 $n = db()->query(
     'SELECT (SELECT COUNT(*) FROM characters WHERE is_other = 0) AS chars,
@@ -24,6 +28,7 @@ $checks = [
 page_head('總覽', ['admin' => true, 'active' => 'dash']);
 ?>
 <h1>總覽</h1>
+<?php if ($updNew): ?><div class="flash ok">有新版本 <b><?= h($upd['tag']) ?></b>　<a href="<?= h(url('admin/update.php')) ?>">前往更新 ›</a></div><?php endif; ?>
 <div class="stats">
   <div><b><?= (int)$n['chars'] ?></b><span>角色</span></div>
   <div><b><?= (int)$n['imgs'] ?></b><span>圖片</span></div>
@@ -48,6 +53,9 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
   <?php endforeach; ?>
   <tr><td>單檔上傳上限</td><td><?= h(ini_get('upload_max_filesize')) ?></td><td class="dim">單次請求上限 <?= h(ini_get('post_max_size')) ?>；超過時改用網址匯入，或調高 php.ini 的 upload_max_filesize 與 post_max_size</td></tr>
 </table>
+
+<h2>版本</h2>
+<p>目前 v<?= h(APP_VERSION) ?>　<a href="<?= h(url('admin/update.php')) ?>">檢查更新 ›</a></p>
 
 <h2>備份</h2>
 <p>到<a href="<?= h(url('admin/export.php')) ?>">匯出／回檔</a>下載完整備份，包含資料和圖片。</p>
