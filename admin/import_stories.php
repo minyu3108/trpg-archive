@@ -63,18 +63,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($step === 'preview' |
             $pdo->rollBack();
             throw $e;
         }
-        flash('匯入完成：新增 ' . $n . ' 則故事。');
+        flash('已新增：新增 ' . $n . ' 則故事。');
         redirect(url('admin/stories.php'));
     }
 }
 
 $labels = ['new' => '新增', 'same' => '已存在，略過'];
-page_head('匯入故事', ['admin' => true, 'active' => 'import']);
+page_head('新增角色／故事', ['admin' => true, 'active' => 'import']);
 ?>
-<h1>匯入</h1>
+<h1>新增角色／故事</h1>
 <?= import_tabs('stories') ?>
 <?php if ($step === 'preview' && $plan): ?>
-  <p>確認下面的內容無誤後再匯入。共 <?= count($plan) ?> 行。標紅的角色名稱在資料庫裡找不到，不會被標記（請先建立該角色，或之後在故事裡手動加）。</p>
+  <p>共 <?= count($plan) ?> 行。<span class="bad">紅字</span>的角色還沒建立，不會被標記。</p>
   <table class="tbl">
     <thead><tr><th>動作</th><th>標題</th><th>角色</th><th>連結</th></tr></thead>
     <?php foreach ($plan as $r): ?>
@@ -89,19 +89,16 @@ page_head('匯入故事', ['admin' => true, 'active' => 'import']);
   </table>
   <form method="post" class="actions">
     <?= csrf_field() ?><input type="hidden" name="step" value="commit"><input type="hidden" name="text" value="<?= h($text) ?>">
-    <button class="btn primary">確認匯入</button>
+    <button class="btn primary">確認新增</button>
     <a class="btn ghost" href="<?= h(url('admin/import_stories.php')) ?>">返回修改</a>
   </form>
 <?php else: ?>
   <?php if ($step === 'preview'): ?><div class="flash err">沒有讀到任何內容，請確認格式。</div><?php endif; ?>
-  <p>一行一則故事，可以直接從試算表複製三欄貼上：「標題　網址　角色」。角色要用已建立的角色名稱，多位用頓號或逗號分隔；網址和角色都可以省略。匯入後可以再到故事頁補簡介、日期或站內全文。</p>
-  <pre class="eg">雨夜之後	https://docs.google.com/document/d/…	凌霄、Anna Holt
-某場跑團的後日談	https://www.plurk.com/p/…	凌霄
-只有標題的故事</pre>
+  <p>一行一則：<b>標題　網址　角色</b>（角色用頓號分隔，網址和角色可省略）。</p>
+  <pre class="eg">雨夜之後	https://docs.google.com/document/d/…	凌霄、Anna Holt</pre>
   <form method="post" class="form wide">
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
     <textarea name="text" rows="14" placeholder="貼在這裡…" required><?= h($text) ?></textarea>
-    <p class="dim">標題與連結都相同的故事視為已存在，不會重複新增。</p>
     <div class="actions"><button class="btn primary">預覽</button></div>
   </form>
 <?php endif; ?>

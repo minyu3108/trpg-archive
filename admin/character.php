@@ -97,6 +97,12 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
 
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
+<?php if ($c): ?>
+<form method="post" action="<?= h(url('admin/characters.php')) ?>" class="inline del-char" onsubmit="return confirm('確定刪除「<?= h(addslashes($c['name'])) ?>」？圖片會保留，只移除標記。');">
+  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+  <button class="btn sm ghost danger-t">刪除這位角色</button>
+</form>
+<?php endif; ?>
 
 <?php if ($c): ?>
   <?php if ($c['p_file']): ?>

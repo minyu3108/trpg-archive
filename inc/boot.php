@@ -133,8 +133,11 @@ function page_head($title, $opt = []) {
         . '</head><body' . ($admin ? ' class="is-admin"' : '') . '>';
     echo '<header class="top"><div class="wrap bar"><a class="brand" href="' . h(url('')) . '">' . h(SITE_TITLE) . '</a><nav>';
     if ($admin) {
-        echo $nav('dash', 'admin/', '總覽') . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片')
-            . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('add', 'admin/add.php', '新增圖片') . $nav('import', 'admin/import.php', '匯入') . $nav('export', 'admin/export.php', '匯出') . $nav('links', 'admin/links.php', '常用網站')
+        $sep = '<span class="sep"></span>';
+        echo $nav('dash', 'admin/', '總覽') . $sep
+            . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $sep
+            . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋新增角色／故事') . $sep
+            . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('export', 'admin/export.php', '匯出／回檔') . $nav('links', 'admin/links.php', '常用網站')
             . '<span class="sep"></span><a href="' . h(url('')) . '">回前台</a>'
             . '<a href="' . h(url('login.php')) . '?out=1&amp;t=' . h(csrf_token()) . '">登出</a>';
     } else {
@@ -195,12 +198,20 @@ function pager($total, $page, $per, $query = []) {
     return $o . '</nav>';
 }
 
-/** 匯入頁上方的「角色／故事」切換 */
+/** 新增角色／故事頁上方的切換 */
 function import_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    return '<div class="tabs">' . $t('chars', 'admin/import.php', '匯入角色') . $t('stories', 'admin/import_stories.php', '匯入故事') . '</div>';
+    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . '</div>';
+}
+
+/** 匯出／回檔頁上方的切換 */
+function backup_tabs($active) {
+    $t = function ($key, $href, $label) use ($active) {
+        return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
+    };
+    return '<div class="tabs">' . $t('export', 'admin/export.php', '匯出（備份）') . $t('restore', 'admin/restore.php', '匯入（回檔）') . '</div>';
 }
 
 /** 去掉頭尾的空白與常見分隔符號（UTF-8 安全；內建 trim 以位元組處理，會破壞全形字元） */

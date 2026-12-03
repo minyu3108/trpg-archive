@@ -137,11 +137,11 @@ function title_from_url($url) {
 }
 
 /** 新增一筆圖片資料並貼上角色標籤，回傳新 id */
-function add_image($rel, $thumb, $title, $kind, $source, array $chars) {
+function add_image($rel, $thumb, $title, $kind, $source, array $chars, $orig = '') {
     if (!isset(KINDS[$kind])) $kind = 'art';
     $pdo = db();
-    $pdo->prepare('INSERT INTO images (file, thumb, title, kind, source_url) VALUES (?, ?, ?, ?, ?)')
-        ->execute([$rel, $thumb, mb_substr($title, 0, 200), $kind, mb_substr($source, 0, 500)]);
+    $pdo->prepare('INSERT INTO images (file, thumb, title, kind, source_url, orig_name) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$rel, $thumb, mb_substr($title, 0, 200), $kind, mb_substr($source, 0, 500), mb_substr(basename(str_replace('\\', '/', (string)$orig)), 0, 255)]);
     $id = (int)$pdo->lastInsertId();
     if ($chars) tag_images([$id], $chars, 'add');
     return $id;
@@ -161,7 +161,7 @@ function ingest_upload($f, $kind, array $chars, $title = '', $mtimeMs = 0) {
     if ($r['err']) return [null, $r['err']];
     $thumb = make_thumb($r['path']);
     if ($title === '') $title = pathinfo((string)$f['name'], PATHINFO_FILENAME);
-    $id = add_image($r['path'], $thumb, $title, $kind, '', $chars);
+    $id = add_image($r['path'], $thumb, $title, $kind, '', $chars, (string)$f['name']);
     fingerprint_image(['id' => $id, 'file' => $r['path'], 'thumb' => $thumb]);
     record_image_date($id, ROOT . '/' . $r['path'], (string)$f['name'], '', (int)$mtimeMs);
     last_ingest_dup($same);
@@ -189,7 +189,7 @@ function ingest_url($url, $download, $kind, array $chars, $title = '') {
     $r = store_image_file($tmp, false);
     if ($r['err']) { @unlink($tmp); return [null, $r['err'] === '這不是可辨識的圖片檔' ? '網址的內容不是圖片（可能是網頁或需要登入）' : $r['err']]; }
     $thumb = make_thumb($r['path']);
-    $id = add_image($r['path'], $thumb, $title, $kind, $url, $chars);
+    $id = add_image($r['path'], $thumb, $title, $kind, $url, $chars, urldecode(basename((string)parse_url($url, PHP_URL_PATH))));
     fingerprint_image(['id' => $id, 'file' => $r['path'], 'thumb' => $thumb]);
     record_image_date($id, ROOT . '/' . $r['path'], $title, $url, 0);
     last_ingest_dup($same);

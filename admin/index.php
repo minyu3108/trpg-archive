@@ -35,10 +35,10 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 
 <h2>快速開始</h2>
 <ol class="steps">
-  <li><a href="<?= h(url('admin/import.php')) ?>">匯入角色</a>：把「角色名 + 角色卡連結」整批貼上</li>
+  <li><a href="<?= h(url('admin/import.php')) ?>">整批新增角色</a>：把「角色名 + 角色卡連結」整批貼上</li>
   <li><a href="<?= h(url('admin/add.php')) ?>">新增圖片</a>：拖曳上傳或貼網址，同時指定這批圖是哪些角色</li>
   <li><a href="<?= h(url('admin/images.php?c=none')) ?>">整理圖片</a>：勾選多張圖，一次加上或移除角色</li>
-  <li><a href="<?= h(url('admin/import_stories.php')) ?>">匯入故事</a>：貼上「標題、連結、角色」，或到<a href="<?= h(url('admin/story.php')) ?>">故事</a>頁手動新增</li>
+  <li><a href="<?= h(url('admin/import_stories.php')) ?>">整批新增故事</a>：貼上「標題、連結、角色」，或到<a href="<?= h(url('admin/story.php')) ?>">故事</a>頁手動新增</li>
 </ol>
 
 <h2>環境檢查</h2>
@@ -49,8 +49,6 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
   <tr><td>單檔上傳上限</td><td><?= h(ini_get('upload_max_filesize')) ?></td><td class="dim">單次請求上限 <?= h(ini_get('post_max_size')) ?>；超過時改用網址匯入，或調高 php.ini 的 upload_max_filesize 與 post_max_size</td></tr>
 </table>
 
-<h2>備份提醒</h2>
-<p>想把圖片與資料帶走，可以用<a href="<?= h(url('admin/export.php')) ?>">匯出</a>（依角色分資料夾的 .zip）。</p>
-<p>資料庫 <code>trpg_archive</code> 與圖片資料夾要分開備份，只備份 .sql 不包含圖片檔。上傳的圖片都在：</p>
-<p><code><?= h($upDir) ?></code></p>
+<h2>備份</h2>
+<p>到<a href="<?= h(url('admin/export.php')) ?>">匯出／回檔</a>下載完整備份，包含資料和圖片。</p>
 <?php page_foot(); ?>

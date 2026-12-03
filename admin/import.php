@@ -97,18 +97,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($step === 'preview' |
             $pdo->rollBack();
             throw $e;
         }
-        flash('匯入完成：新增 ' . $new . ' 位，更新既有角色 ' . $upd . ' 位。');
+        flash('已新增：新增 ' . $new . ' 位，更新既有角色 ' . $upd . ' 位。');
         redirect(url('admin/characters.php'));
     }
 }
 
 $labels = ['new' => '新增', 'update' => '更新', 'same' => '已存在，略過'];
-page_head('匯入角色', ['admin' => true, 'active' => 'import']);
+page_head('新增角色／故事', ['admin' => true, 'active' => 'import']);
 ?>
-<h1>匯入</h1>
+<h1>新增角色／故事</h1>
 <?= import_tabs('chars') ?>
 <?php if ($step === 'preview' && $plan): ?>
-  <p>確認下面的內容無誤後再匯入。共 <?= count($plan) ?> 行。</p>
+  <p>共 <?= count($plan) ?> 行，確認後按「確認新增」。</p>
   <?php foreach ($skipped as $sk): ?><div class="flash err">略過：<?= h($sk[0]) ?>　<?= h($sk[1]) ?></div><?php endforeach; ?>
   <table class="tbl">
     <thead><tr><th>動作</th><th>名稱</th><th>別名</th><th>PL</th><th>角色卡連結</th></tr></thead>
@@ -120,20 +120,18 @@ page_head('匯入角色', ['admin' => true, 'active' => 'import']);
   </table>
   <form method="post" class="actions">
     <?= csrf_field() ?><input type="hidden" name="step" value="commit"><input type="hidden" name="text" value="<?= h($text) ?>">
-    <button class="btn primary">確認匯入</button>
+    <button class="btn primary">確認新增</button>
     <a class="btn ghost" href="<?= h(url('admin/import.php')) ?>">返回修改</a>
   </form>
 <?php else: ?>
   <?php if ($step === 'preview'): ?><div class="flash err">沒有讀到任何內容，請確認格式。</div><?php foreach ($skipped as $sk): ?><div class="flash err">略過：<?= h($sk[0]) ?>　<?= h($sk[1]) ?></div><?php endforeach; endif; ?>
-  <p>一行一位角色，可以直接從試算表複製幾欄貼上。格式是「角色名稱　角色卡連結　PL」：網址前面的文字是名稱（名稱後面再多一欄會當作別名），網址後面的文字是 PL（一位），可以省略。<b>只貼網址也可以</b>，名稱和 PL 會從試算表的「角色」「玩家」欄位讀取（網址不用指向人物卡分頁，網站會自己找；試算表需設成「知道連結的任何人可檢視」）。</p>
+  <p>一行一位：<b>名稱　角色卡網址　PL</b>。只貼網址也行，名稱和 PL 會從角色卡讀（角色卡要設成知道連結的人可檢視）。</p>
   <pre class="eg">凌霄	https://docs.google.com/spreadsheets/d/…	小明
-Anna Holt	安娜	https://docs.google.com/spreadsheets/d/…	阿華
-只有名稱的角色
-https://docs.google.com/spreadsheets/d/…/edit?gid=…（只貼網址：自動從試算表讀名稱與 PL）</pre>
+https://docs.google.com/spreadsheets/d/…</pre>
   <form method="post" class="form wide">
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
     <textarea name="text" rows="14" placeholder="貼在這裡…" required><?= h($text) ?></textarea>
-    <p class="dim">名稱已存在的角色不會重複新增；貼的連結或 PL 不同時，會更新該角色。</p>
+    <p class="dim">同名角色不會重複建立，只會更新連結和 PL。</p>
     <div class="actions"><button class="btn primary">預覽</button></div>
   </form>
 <?php endif; ?>

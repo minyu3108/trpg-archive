@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 13;
+const SCHEMA_VER = 14;
 
 function schema_sql() {
     return [
@@ -193,6 +193,8 @@ function run_schema(PDO $pdo) {
     // 版本 12：BGM 的歌詞（Markdown）與歌詞來源
     ensure_column($pdo, 'bgms', 'lyrics', 'MEDIUMTEXT NULL');
     ensure_column($pdo, 'bgms', 'lyrics_src', "VARCHAR(500) NOT NULL DEFAULT ''");
+    // 版本 14：圖片上傳時的原始檔名（匯出時可選擇沿用）。舊圖片沒有紀錄，為空字串
+    ensure_column($pdo, 'images', 'orig_name', "VARCHAR(255) NOT NULL DEFAULT ''");
     // 版本 13：隱藏版「其他」角色標籤（is_other = 1）。可以標在圖片、故事、影片、BGM 上，但不出現在角色列表、換角色箭頭、關係圖
     ensure_column($pdo, 'characters', 'is_other', 'TINYINT(1) NOT NULL DEFAULT 0');
     if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) {

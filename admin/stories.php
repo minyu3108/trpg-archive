@@ -25,7 +25,7 @@ page_head('故事管理', ['admin' => true, 'active' => 'stories']);
 <div class="head-row">
   <h1>故事 <small><?= (int)$total ?> 則</small></h1>
   <div class="actions">
-    <a class="btn" href="<?= h(url('admin/import_stories.php')) ?>">整批匯入</a>
+    <a class="btn" href="<?= h(url('admin/import_stories.php')) ?>">整批新增</a>
     <a class="btn primary" href="<?= h(url('admin/story.php')) ?>">新增故事</a>
   </div>
 </div>

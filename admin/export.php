@@ -1,53 +1,9 @@
 <?php
 require __DIR__ . '/../inc/boot.php';
 require __DIR__ . '/../inc/images.php';
+require __DIR__ . '/../inc/storezip.php';
+require __DIR__ . '/../inc/backup.php';
 require_admin();
-
-/** 不依賴 zip 擴充的簡易 zip 寫入器（僅儲存不壓縮；圖片本來就是壓縮格式，文字檔很小） */
-class StoreZip {
-    private $fh; private $ents = []; private $off = 0; public $count = 0;
-    public function __construct($path) {
-        $this->fh = fopen($path, 'wb');
-        if (!$this->fh) throw new Exception('無法建立暫存檔');
-    }
-    private function dos() {
-        $t = getdate();
-        $y = max(1980, $t['year']);
-        return [($t['hours'] << 11) | ($t['minutes'] << 5) | intdiv($t['seconds'], 2), (($y - 1980) << 9) | ($t['mon'] << 5) | $t['mday']];
-    }
-    private function put($name, $crc, $size, $src, $isFile) {
-        if ($this->count >= 65000 || $size > 0xFFFFFFF0 || $this->off > 0xFFFFFFF0) throw new Exception('檔案數量或總大小超過 zip 格式上限，請分批匯出（縮小範圍）');
-        list($tm, $dt) = $this->dos();
-        $name = str_replace('\\', '/', $name);
-        $hdr = pack('VvvvvvVVVvv', 0x04034b50, 20, 0x0800, 0, $tm, $dt, $crc, $size, $size, strlen($name), 0) . $name;
-        fwrite($this->fh, $hdr);
-        if ($isFile) {
-            $in = fopen($src, 'rb');
-            if (!$in) throw new Exception('讀不到檔案：' . $name);
-            stream_copy_to_stream($in, $this->fh);
-            fclose($in);
-        } else {
-            fwrite($this->fh, $src);
-        }
-        $this->ents[] = [$name, $crc, $size, $tm, $dt, $this->off];
-        $this->off += strlen($hdr) + $size;
-        $this->count++;
-    }
-    public function addFile($abs, $name) {
-        $this->put($name, hexdec(hash_file('crc32b', $abs)), filesize($abs), $abs, true);
-    }
-    public function addFromString($name, $data) {
-        $this->put($name, (int)sprintf('%u', crc32($data)), strlen($data), $data, false);
-    }
-    public function close() {
-        $start = $this->off; $cd = '';
-        foreach ($this->ents as $e) {
-            $cd .= pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 20, 20, 0x0800, 0, $e[3], $e[4], $e[1], $e[2], $e[2], strlen($e[0]), 0, 0, 0, 0, 0, $e[5]) . $e[0];
-        }
-        fwrite($this->fh, $cd . pack('VvvvvVVv', 0x06054b50, 0, 0, count($this->ents), count($this->ents), strlen($cd), $start, 0));
-        fclose($this->fh);
-    }
-}
 
 /** 檔名／資料夾名安全化（Windows 不允許 \ / : * ? " < > |） */
 function safe_name($s, $max = 60) {
@@ -83,6 +39,25 @@ $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_ok()) {
         $err = '頁面已過期，請重新整理再試';
+    } elseif (($_POST['mode'] ?? 'backup') === 'backup') {
+        session_write_close();
+        @set_time_limit(0);
+        ignore_user_abort(true);
+        $tmp = tempnam(sys_get_temp_dir(), 'trpgb');
+        try {
+            backup_make_zip($pdo, $tmp, ROOT);
+            $name = 'trpg-archive-backup-' . date('Ymd-His') . '.zip';
+            while (ob_get_level()) ob_end_clean();
+            header('Content-Type: application/zip');
+            header('Content-Length: ' . filesize($tmp));
+            header("Content-Disposition: attachment; filename=\"$name\"; filename*=UTF-8''" . rawurlencode($name));
+            readfile($tmp);
+            @unlink($tmp);
+            exit;
+        } catch (Exception $e) {
+            $err = $e->getMessage();
+        }
+        @unlink($tmp);
     } else {
         $want = array_flip((array)($_POST['what'] ?? []));
         $scopeAll = ($_POST['scope'] ?? 'all') === 'all';
@@ -107,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $zip = new StoreZip($tmp);
                 $readme = ["角色資料庫匯出 " . date('Y-m-d H:i'), ''];
                 $byKindSub = !empty($_POST['kind_sub']);
+                $useOrig = !empty($_POST['orig_name']);
 
                 // --- 圖片 ---
                 if (isset($want['images'])) {
@@ -152,11 +128,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
                             $title = trim((string)$r['title']);
                             $kl = KINDS[$r['kind']];
-                            $base = $byKindSub ? '' : $kl . '_';
-                            $base .= ($title !== '' ? safe_name($title, 50) . '_' : '') . (int)$r['id'];
-                            $path = $dir . '/' . ($byKindSub ? safe_name($kl) . '/' : '') . $base . '.' . $ext;
-                            if (isset($used[$path])) { $path = $dir . '/' . ($byKindSub ? safe_name($kl) . '/' : '') . $base . '_' . (count($used)) . '.' . $ext; }
-                            $used[$path] = true;
+                            $sub = $dir . '/' . ($byKindSub ? safe_name($kl) . '/' : '');
+                            $orig = trim((string)($r['orig_name'] ?? ''));
+                            if ($useOrig && ($orig !== '' || $title !== '')) {
+                                // 沿用上傳時的檔名；舊圖片沒有紀錄時，用標題（上傳時標題預設就是檔名）。同一資料夾內撞名時，後面補上圖片編號
+                                $oe = $orig !== '' ? strtolower(pathinfo($orig, PATHINFO_EXTENSION)) : '';
+                                $base = $orig !== '' ? safe_name(pathinfo($orig, PATHINFO_FILENAME), 120) : safe_name($title, 120);
+                                $path = $sub . $base . '.' . ($oe !== '' ? $oe : $ext);
+                                if (isset($used[mb_strtolower($path)])) $path = $sub . $base . '_' . (int)$r['id'] . '.' . ($oe !== '' ? $oe : $ext);
+                            } else {
+                                $base = $byKindSub ? '' : $kl . '_';
+                                $base .= ($title !== '' ? safe_name($title, 50) . '_' : '') . (int)$r['id'];
+                                $path = $sub . $base . '.' . $ext;
+                            }
+                            if (isset($used[mb_strtolower($path)])) { $path = preg_replace('/(\.[^.\/]+)$/', '_' . count($used) . '$1', $path); }
+                            $used[mb_strtolower($path)] = true;
                             $zip->addFile(ROOT . '/' . $rel, 'images/' . $path);
                             $inZip = 'images/' . $path; $status = '已匯出'; $okN++;
                         }
@@ -201,7 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // --- 完整資料 ---
                 if (isset($want['json'])) {
                     $dump = [];
-                    foreach (['characters', 'images', 'image_characters', 'players', 'character_players', 'stories', 'story_characters', 'scenarios', 'image_scenarios', 'links'] as $t) {
+                    foreach (backup_tables() as $t) {
                         $dump[$t] = $pdo->query('SELECT * FROM `' . $t . '`')->fetchAll();
                     }
                     $zip->addFromString('data.json', json_encode($dump, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
@@ -232,48 +218,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-page_head('匯出', ['admin' => true, 'active' => 'export']);
+$curMode = ($_POST['mode'] ?? 'backup') === 'folder' ? 'folder' : 'backup';
+page_head('匯出（備份）', ['admin' => true, 'active' => 'export']);
 ?>
-<h1>匯出</h1>
+<h1>匯出／回檔</h1>
+<?= backup_tabs('export') ?>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
-<p>選好內容後按下載，會得到一個 .zip。圖片很多時產生需要一點時間，請等瀏覽器開始下載。</p>
-<form method="post" class="form wide">
+<form method="post" class="form wide" id="expForm">
   <?= csrf_field() ?>
-  <fieldset>
-    <legend>匯出什麼</legend>
-    <label class="check"><input type="checkbox" name="what[]" value="images" checked> 圖片（<?= $totalImgs ?> 張），依角色分資料夾</label>
-    <label class="check"><input type="checkbox" name="what[]" value="chars" checked> 角色清單（CSV：名稱、別名、PL、角色卡連結、備註）</label>
-    <label class="check"><input type="checkbox" name="what[]" value="stories" checked> 故事（<?= $totalStories ?> 則；清單 CSV，有站內全文的另存文字檔）</label>
-    <label class="check"><input type="checkbox" name="what[]" value="json"> 完整資料（JSON，所有資料表，適合日後搬家或用程式處理）</label>
-  </fieldset>
+  <div class="modes">
+    <label class="mode"><input type="radio" name="mode" value="backup" <?= $curMode === 'backup' ? 'checked' : '' ?>>
+      <b>完整備份</b>
+      <span>全部資料和圖片，可以回檔。</span>
+      <span class="dim"><?= count($chars) ?> 位角色・<?= $totalImgs ?> 張圖片・<?= $totalStories ?> 則故事</span>
+    </label>
+    <label class="mode"><input type="radio" name="mode" value="folder" <?= $curMode === 'folder' ? 'checked' : '' ?>>
+      <b>整理成資料夾</b>
+      <span>圖片依角色分資料夾，方便翻找或分享。不能回檔。</span>
+    </label>
+  </div>
 
-  <fieldset>
-    <legend>範圍</legend>
-    <label class="check"><input type="radio" name="scope" value="all" checked> 全部角色</label>
-    <label class="check"><input type="radio" name="scope" value="sel"> 只匯出勾選的角色（<a href="#" id="selAll">全選</a>／<a href="#" id="selNone">全不選</a>）</label>
-    <div class="exp-chars">
-      <?php foreach ($chars as $c): ?>
-        <label class="check"><input type="checkbox" name="chars[]" value="<?= (int)$c['id'] ?>"> <?= h($c['name']) ?> <span class="dim"><?= (int)$c['img_count'] ?></span></label>
-      <?php endforeach; ?>
-    </div>
-  </fieldset>
+  <div id="folderOpts" hidden>
+    <fieldset>
+      <legend>匯出什麼</legend>
+      <label class="check"><input type="checkbox" name="what[]" value="images" checked> 圖片（<?= $totalImgs ?> 張），依角色分資料夾</label>
+      <label class="check"><input type="checkbox" name="what[]" value="chars" checked> 角色清單（CSV：名稱、別名、PL、角色卡連結、備註）</label>
+      <label class="check"><input type="checkbox" name="what[]" value="stories" checked> 故事（<?= $totalStories ?> 則；清單 CSV，有站內全文的另存文字檔）</label>
+      <label class="check"><input type="checkbox" name="what[]" value="json"> 完整資料（JSON，所有資料表，給程式處理用）</label>
+    </fieldset>
 
-  <fieldset>
-    <legend>圖片選項</legend>
-    <div>類型：
-      <?php foreach (KINDS as $k => $lab): ?><label class="check inl"><input type="checkbox" name="kinds[]" value="<?= h($k) ?>" checked> <?= h($lab) ?></label> <?php endforeach; ?>
-    </div>
-    <label class="check"><input type="checkbox" name="kind_sub" value="1"> 每位角色的資料夾裡，再依類型分子資料夾（不勾選則檔名開頭帶類型）</label>
-    <label class="check"><input type="checkbox" name="untagged" value="1" checked> 包含未標記角色的圖片（放在「未標記角色」資料夾）</label>
-  </fieldset>
+    <fieldset>
+      <legend>範圍</legend>
+      <label class="check"><input type="radio" name="scope" value="all" checked> 全部角色</label>
+      <label class="check"><input type="radio" name="scope" value="sel"> 只匯出勾選的角色（<a href="#" id="selAll">全選</a>／<a href="#" id="selNone">全不選</a>）</label>
+      <div class="exp-chars">
+        <?php foreach ($chars as $c): ?>
+          <label class="check"><input type="checkbox" name="chars[]" value="<?= (int)$c['id'] ?>"> <?= h($c['name']) ?> <span class="dim"><?= (int)$c['img_count'] ?></span></label>
+        <?php endforeach; ?>
+      </div>
+    </fieldset>
 
-  <div class="actions"><button class="btn primary">下載 .zip</button></div>
+    <fieldset>
+      <legend>圖片選項</legend>
+      <div>類型：
+        <?php foreach (KINDS as $k => $lab): ?><label class="check inl"><input type="checkbox" name="kinds[]" value="<?= h($k) ?>" checked> <?= h($lab) ?></label> <?php endforeach; ?>
+      </div>
+      <label class="check"><input type="checkbox" name="kind_sub" value="1"> 再依類型分子資料夾</label>
+      <label class="check" title="舊圖片沒有留下檔名，會用標題代替"><input type="checkbox" name="orig_name" value="1"> 使用原本的檔名</label>
+      <label class="check"><input type="checkbox" name="untagged" value="1" checked> 包含未標記角色的圖片</label>
+    </fieldset>
+  </div>
+
+  <div class="actions"><button class="btn primary big" id="dlBtn">下載完整備份 .zip</button></div>
 </form>
 <style>
   .exp-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 14px; max-height: 240px; overflow-y: auto; padding: 8px 4px; }
   .check.inl { display: inline-flex; margin-right: 12px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0 0 16px; }
+  .mode { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 12px 38px; cursor: pointer; position: relative; background: var(--panel); }
+  .mode input { position: absolute; left: 14px; top: 16px; }
+  .mode b { display: block; margin-bottom: 3px; }
+  .mode span { display: block; font-size: .9rem; }
+  .mode:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 </style>
 <script>
+(function () {
+  var opts = document.getElementById('folderOpts'), btn = document.getElementById('dlBtn');
+  function mode() {
+    var folder = document.querySelector('input[name=mode][value=folder]').checked;
+    opts.hidden = !folder;
+    btn.textContent = folder ? '下載整理好的 .zip' : '下載完整備份 .zip';
+  }
+  [].forEach.call(document.querySelectorAll('input[name=mode]'), function (r) { r.addEventListener('change', mode); });
+  mode();
+})();
 (function () {
   var boxes = [].slice.call(document.querySelectorAll('.exp-chars input'));
   var sel = document.querySelector('input[name=scope][value=sel]');
