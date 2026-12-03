@@ -536,9 +536,15 @@
         return;
       }
       if (busy || (!force && nameEl.value.trim() !== '')) return;
-      busy = true; msgEl.textContent = '讀取中…';
+      busy = true;
+      var label = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span>讀取中…'; }
+      msgEl.innerHTML = '<span class="spin"></span>正在讀取角色卡，可能要幾秒…';
+      msgEl.classList.add('loading');
       post({ do: 'sheet_info', url: u }).then(function (r) {
         busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = label; }
+        msgEl.classList.remove('loading');
         if (!r.ok) { msgEl.textContent = r.msg || '讀取失敗'; return; }
         var got = [];
         if (r.name && (force || nameEl.value.trim() === '')) { nameEl.value = r.name; got.push('名稱「' + r.name + '」'); }

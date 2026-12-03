@@ -50,73 +50,153 @@ function sheet_extract($csv) {
     return $out;
 }
 
-/** 讀一個分頁的 CSV 並找「角色」「玩家」。回傳 [info|null, 錯誤文字, 是否需要登入] */
-function sheet_try_tab($id, $gid) {
-    $csvUrl = 'https://docs.google.com/spreadsheets/d/' . $id . '/gviz/tq?tqx=out:csv' . ($gid !== null ? '&gid=' . $gid : '');
-    $err = '';
-    $tmp = fetch_url_to_tmp($csvUrl, $err);
-    if (!$tmp) return [null, $err, false];
-    $body = (string)file_get_contents($tmp);
-    @unlink($tmp);
+/** 同時下載多個網址（curl_multi，最多同時 $conc 個）。回傳同鍵值的陣列：成功為內容字串，失敗為 ['err' => 訊息] */
+function sheet_http_many(array $urls, $conc = 8) {
+    $out = [];
+    if (!$urls) return $out;
+    if (!function_exists('curl_multi_init')) {   // 沒有 curl：退回逐一下載
+        foreach ($urls as $k => $u) { $err = ''; $tmp = fetch_url_to_tmp($u, $err); if ($tmp) { $out[$k] = (string)file_get_contents($tmp); @unlink($tmp); } else $out[$k] = ['err' => $err]; }
+        return $out;
+    }
+    $ca = function_exists('ca_bundle') ? ca_bundle() : '';
+    $mh = curl_multi_init();
+    $queue = $urls; $running = []; $active = 0;
+    $add = function () use (&$queue, &$running, $mh, $ca) {
+        if (!$queue) return false;
+        reset($queue); $k = key($queue); $u = array_shift($queue);
+        $ch = curl_init($u);
+        $opt = [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 25,
+                CURLOPT_ENCODING => '', CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'];
+        if ($ca !== '') $opt[CURLOPT_CAINFO] = $ca;
+        curl_setopt_array($ch, $opt);
+        curl_multi_add_handle($mh, $ch);
+        $running[(int)$ch] = [$k, $ch];
+        return true;
+    };
+    for ($i = 0; $i < $conc && $add(); $i++);
+    do {
+        curl_multi_exec($mh, $active);
+        while ($info = curl_multi_info_read($mh)) {
+            $ch = $info['handle']; list($k) = $running[(int)$ch];
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($info['result'] === CURLE_OK && $code >= 200 && $code < 300) $out[$k] = (string)curl_multi_getcontent($ch);
+            elseif ($info['result'] === 60 || $info['result'] === 77) $out[$k] = ['err' => 'SSL 憑證驗證失敗（PHP 找不到憑證檔）'];
+            elseif ($info['result'] !== CURLE_OK) $out[$k] = ['err' => curl_error($ch) ?: '連線失敗'];
+            else $out[$k] = ['err' => '對方回應 HTTP ' . $code];
+            curl_multi_remove_handle($mh, $ch); curl_close($ch); unset($running[(int)$ch]);
+            $add();
+        }
+        if ($running) curl_multi_select($mh, 0.5);
+    } while ($running);
+    curl_multi_close($mh);
+    return $out;
+}
+
+function sheet_csv_url($id, $gid) {
+    return 'https://docs.google.com/spreadsheets/d/' . $id . '/gviz/tq?tqx=out:csv' . ($gid !== null ? '&gid=' . $gid : '');
+}
+/** 判讀一個分頁的下載結果。回傳 [info|null, 錯誤文字, 是否需要登入] */
+function sheet_read_tab($body) {
+    if (is_array($body)) return [null, $body['err'], false];
     $head = strtolower(ltrim($body));
     if (strpos($head, '<!doctype html') === 0 || strpos($head, '<html') === 0) return [null, '', true];
     $info = sheet_extract($body);
     if ($info['name'] === '' && $info['pl'] === '') return [null, '', false];
     return [$info, '', false];
 }
-
-/** 列出試算表的所有分頁 gid（讀試算表的網頁原始碼，找不到就回傳空陣列） */
-function sheet_list_gids($id) {
-    foreach (['/htmlview', '/edit'] as $suffix) {
-        $err = '';
-        $tmp = fetch_url_to_tmp('https://docs.google.com/spreadsheets/d/' . $id . $suffix, $err);
-        if (!$tmp) continue;
-        $html = (string)file_get_contents($tmp);
-        @unlink($tmp);
-        $found = [];
-        foreach (['/sheet-button-(\d+)/', '/[?&#;]gid=(\d+)/', '/"sheetId"\s*:\s*(\d+)/', '/\\\\?"gid\\\\?"\s*:\s*\\\\?"?(\d+)/'] as $re) {
-            if (preg_match_all($re, $html, $m)) foreach ($m[1] as $g) $found[$g] = true;
-        }
-        if ($found) return array_slice(array_map('strval', array_keys($found)), 0, 30);
+/** 從試算表網頁原始碼找出所有分頁 gid */
+function sheet_gids_from_html($html) {
+    $found = [];
+    foreach (['/sheet-button-(\d+)/', '/[?&#;]gid=(\d+)/', '/"sheetId"\s*:\s*(\d+)/', '/\\\\?"gid\\\\?"\s*:\s*\\\\?"?(\d+)/'] as $re) {
+        if (preg_match_all($re, $html, $m)) foreach ($m[1] as $g) $found[$g] = true;
     }
-    return [];
+    return array_slice(array_map('strval', array_keys($found)), 0, 30);
 }
+/** 上次在這份試算表找到人物卡的分頁（記在資料庫，下次直接讀那頁） */
+function sheet_hint_key($id) { return 'sg:' . substr($id, 0, 44); }
+function sheet_hint_get($id) { try { $g = setting(sheet_hint_key($id), ''); return $g === '' ? null : $g; } catch (Exception $e) { return null; } }
+function sheet_hint_set($id, $gid) { try { set_setting(sheet_hint_key($id), $gid === null ? '' : (string)$gid); } catch (Exception $e) {} }
 
 /**
- * 讀取試算表資訊。回傳 [['name'=>, 'pl'=>]|null, 錯誤訊息|null]；同一次登入內相同網址只讀一次。
- * 網址有 gid 時先讀那個分頁；沒有 gid、或那個分頁裡沒有「角色」「玩家」欄位時，會逐一嘗試其他分頁，找到人物卡為止。
+ * 一次讀取多份試算表（整批新增用；同時下載，比逐份讀快很多）。回傳 [網址 => [info|null, 錯誤訊息|null]]。
+ * 每份的順序：網址指定的分頁（或上次找到的分頁、第一個分頁）→ 其他分頁，每輪每份最多再試 6 個分頁，找到人物卡就停。
  */
-function sheet_fetch_info($url) {
-    $p = sheet_parse_url($url);
-    if (!$p) return [null, '不是 Google 試算表網址'];
-    $key = $p[0] . ':' . ($p[1] === null ? '' : $p[1]);
-    if (isset($_SESSION['sheet_cache'][$key])) return $_SESSION['sheet_cache'][$key];
-    $res = null;
-    $tried = [];
-    $order = [$p[1]];   // 網址指定的分頁（沒指定就是第一個分頁）
-    $pending = true;    // 還沒列出其他分頁
-    $loginNeeded = false; $netErr = '';
-    for ($i = 0; $i < count($order) && $i < 31; $i++) {
-        $gid = $order[$i];
-        $tk = $gid === null ? '_' : $gid;
-        if (isset($tried[$tk])) continue;
-        $tried[$tk] = true;
-        list($info, $err, $login) = sheet_try_tab($p[0], $gid);
-        if ($login) { $loginNeeded = true; break; }
-        if ($err !== '') { $netErr = $err; if ($i === 0) break; continue; }
-        if ($info && $info['name'] !== '') { $res = [$info, null]; break; }
-        if ($info && $res === null) $res = [$info, null];   // 只有 PL 沒有名稱：先留著，繼續找更好的
-        if ($pending) {
-            $pending = false;
-            foreach (sheet_list_gids($p[0]) as $g) $order[] = $g;
+function sheet_fetch_many(array $urls) {
+    $out = []; $jobs = [];
+    foreach (array_unique($urls) as $url) {
+        $p = sheet_parse_url($url);
+        if (!$p) { $out[$url] = [null, '不是 Google 試算表網址']; continue; }
+        $key = $p[0] . ':' . ($p[1] === null ? '' : $p[1]);
+        if (isset($_SESSION['sheet_cache'][$key])) { $out[$url] = $_SESSION['sheet_cache'][$key]; continue; }
+        $first = $p[1] !== null ? $p[1] : sheet_hint_get($p[0]);
+        $jobs[$url] = ['id' => $p[0], 'key' => $key, 'order' => [$first], 'tried' => [], 'res' => null, 'done' => false, 'login' => false, 'net' => '', 'listed' => false, 'pos' => 0];
+    }
+    $round = 0;
+    while ($round++ < 8) {
+        $req = [];
+        foreach ($jobs as $url => &$j) {
+            if ($j['done']) continue;
+            $take = $j['pos'] === 0 ? 1 : 6;
+            for ($n = 0; $n < $take && $j['pos'] < count($j['order']); $j['pos']++) {
+                $gid = $j['order'][$j['pos']]; $tk = $gid === null ? '_' : $gid;
+                if (isset($j['tried'][$tk])) continue;
+                $j['tried'][$tk] = true;
+                $req[$url . "\n" . $tk] = sheet_csv_url($j['id'], $gid); $n++;
+            }
+        }
+        unset($j);
+        if (!$req) break;
+        $got = sheet_http_many($req);
+        $needList = [];
+        foreach ($jobs as $url => &$j) {
+            if ($j['done']) continue;
+            $firstRound = count($j['tried']) <= 1;
+            // 依分頁順序檢查這一輪的結果，排前面的優先
+            foreach ($j['order'] as $gid) {
+                $tk = $gid === null ? '_' : $gid; $rk = $url . "\n" . $tk;
+                if (!isset($got[$rk])) continue;
+                list($info, $err, $login) = sheet_read_tab($got[$rk]);
+                if ($login) { $j['login'] = true; $j['done'] = true; break; }
+                if ($err !== '') { $j['net'] = $err; if ($firstRound) { $j['done'] = true; break; } continue; }
+                if ($info && $info['name'] !== '') { $j['res'] = [$info, null]; $j['done'] = true; if ($gid !== null || $j['order'][0] !== null) sheet_hint_set($j['id'], $gid); break; }
+                if ($info && $j['res'] === null) $j['res'] = [$info, null];
+            }
+            if (!$j['done'] && !$j['listed']) $needList[] = $url;
+            elseif (!$j['done'] && $j['pos'] >= count($j['order'])) $j['done'] = true;
+        }
+        unset($j);
+        if ($needList) {   // 列出其他分頁：先讀 /htmlview，沒找到再讀 /edit
+            foreach (['/htmlview', '/edit'] as $suffix) {
+                $lr = [];
+                foreach ($needList as $url) if (!$jobs[$url]['listed']) $lr[$url] = 'https://docs.google.com/spreadsheets/d/' . $jobs[$url]['id'] . $suffix;
+                if (!$lr) break;
+                foreach (sheet_http_many($lr) as $url => $html) {
+                    $gids = is_array($html) ? [] : sheet_gids_from_html($html);
+                    if ($gids) { foreach ($gids as $g) $jobs[$url]['order'][] = $g; $jobs[$url]['listed'] = true; }
+                }
+            }
+            foreach ($needList as $url) {
+                $jobs[$url]['listed'] = true;
+                if ($jobs[$url]['pos'] >= count($jobs[$url]['order'])) $jobs[$url]['done'] = true;
+            }
         }
     }
-    if ($res !== null && $res[0]['name'] === '' && $res[0]['pl'] === '') $res = null;
-    if ($res === null) {
-        if ($loginNeeded) $res = [null, '讀不到這份試算表（需要登入）。請把分享設定改成「知道連結的任何人可檢視」'];
-        elseif ($netErr !== '' && count($tried) <= 1) $res = [null, '讀不到這份試算表：' . $netErr . '（請確認分享設定是「知道連結的任何人可檢視」）'];
-        else $res = [null, '整份試算表裡沒找到「角色」或「玩家」欄位。可以在網址後面加上人物卡分頁的 gid=，或在網址前面自己寫上名稱'];
+    foreach ($jobs as $url => $j) {
+        $res = $j['res'];
+        if ($res !== null && $res[0]['name'] === '' && $res[0]['pl'] === '') $res = null;
+        if ($res === null) {
+            if ($j['login']) $res = [null, '讀不到這份試算表（需要登入）。請把分享設定改成「知道連結的任何人可檢視」'];
+            elseif ($j['net'] !== '' && count($j['tried']) <= 1) $res = [null, '讀不到這份試算表：' . $j['net'] . '（請確認分享設定是「知道連結的任何人可檢視」）'];
+            else $res = [null, '整份試算表裡沒找到「角色」或「玩家」欄位。可以在網址後面加上人物卡分頁的 gid=，或在網址前面自己寫上名稱'];
+        }
+        if ($res[0] !== null && isset($_SESSION)) $_SESSION['sheet_cache'][$j['key']] = $res;   // 只快取成功的結果
+        $out[$url] = $res;
     }
-    if ($res[0] !== null && isset($_SESSION)) $_SESSION['sheet_cache'][$key] = $res;   // 只快取成功的結果
-    return $res;
+    return $out;
+}
+
+/** 讀取一份試算表資訊。回傳 [['name'=>, 'pl'=>]|null, 錯誤訊息|null] */
+function sheet_fetch_info($url) {
+    $r = sheet_fetch_many([$url]);
+    return $r[$url];
 }

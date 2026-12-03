@@ -45,10 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($step === 'preview' |
     $seen = $exist;
     $skipped = [];
     @set_time_limit(180);
-    foreach (parse_import($text) as $r) {
+    $parsed = parse_import($text);
+    // 只貼網址的行：先一次同時讀完所有角色卡（結果會存起來，下面逐行再取時不用重讀）
+    $need = [];
+    foreach ($parsed as $r) if ($r['name'] === '' && $r['url'] !== '') $need[] = $r['url'];
+    $pre = $need ? sheet_fetch_many($need) : [];
+    foreach ($parsed as $r) {
         $r['from_sheet'] = false;
         if ($r['name'] === '') {   // 只貼了網址：從試算表讀名稱（與 PL，若這行沒寫）
-            list($info, $serr) = sheet_fetch_info($r['url']);
+            list($info, $serr) = isset($pre[$r['url']]) ? $pre[$r['url']] : sheet_fetch_info($r['url']);
             if (!$info || $info['name'] === '') { $skipped[] = [$r['url'], $info ? '試算表裡沒找到「角色」欄位' : $serr]; continue; }
             $r['name'] = $info['name']; $r['from_sheet'] = true;
             if (!$r['pl'] && $info['pl'] !== '') $r['pl'] = parse_one_pl($info['pl']);
@@ -132,7 +137,18 @@ https://docs.google.com/spreadsheets/d/…</pre>
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
     <textarea name="text" rows="14" placeholder="貼在這裡…" required><?= h($text) ?></textarea>
     <p class="dim">同名角色不會重複建立，只會更新連結和 PL。</p>
-    <div class="actions"><button class="btn primary">預覽</button></div>
+    <div class="actions"><button class="btn primary" id="prevBtn">預覽</button> <span class="loading" id="prevMsg" hidden><span class="spin"></span>正在讀取角色卡，網址多的話要等一下…</span></div>
   </form>
+  <script>
+  (function () {
+    var f = document.getElementById('prevBtn').form;
+    f.addEventListener('submit', function () {
+      var n = (f.text.value.match(/https?:\/\/docs\.google\.com\/spreadsheets\//g) || []).length;
+      var b = document.getElementById('prevBtn'), m = document.getElementById('prevMsg');
+      b.disabled = true; b.textContent = '讀取中…';
+      if (n) { m.lastChild.textContent = '正在讀取 ' + n + ' 張角色卡，網址多的話要等一下…'; m.hidden = false; }
+    });
+  })();
+  </script>
 <?php endif; ?>
 <?php page_foot(); ?>

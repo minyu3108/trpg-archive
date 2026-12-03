@@ -796,3 +796,8 @@ body { padding-bottom: var(--dockpad, 0px); }
 .acgrid.bulk .accard:has(.acsel:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .del-char { display: block; margin-top: 10px; }
 .danger-t { color: #b5462f; }
+
+/* 讀取中 */
+.spin { display: inline-block; width: .9em; height: .9em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.12em; margin-right: 6px; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading { color: var(--accent); font-weight: 600; }
