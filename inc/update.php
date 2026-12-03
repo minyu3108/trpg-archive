@@ -9,27 +9,50 @@ function ver_norm($v) {
 }
 function ver_newer($a, $b) { return version_compare(ver_norm($a), ver_norm($b), '>'); }
 
-/** 查最新版。回傳 [['tag','name','notes','zip','url']|null, 錯誤訊息|null]。結果暫存 6 小時，$force 時重查 */
+/** 不經過 API，直接從 GitHub 網頁的轉址找出最新版本的標籤（API 被限流時用）。找不到回傳空字串 */
+function update_latest_tag_web() {
+    if (!function_exists('curl_init')) return '';
+    $ch = curl_init('https://github.com/' . UPDATE_REPO . '/releases/latest');
+    $opt = [CURLOPT_NOBODY => true, CURLOPT_HEADER => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) trpg-archive'];
+    $ca = function_exists('ca_bundle') ? ca_bundle() : '';
+    if ($ca !== '') $opt[CURLOPT_CAINFO] = $ca;
+    curl_setopt_array($ch, $opt);
+    $head = (string)curl_exec($ch);
+    curl_close($ch);
+    return preg_match('~^location:\s*\S*/releases/tag/([^\s/?#]+)~mi', $head, $m) ? urldecode($m[1]) : '';
+}
+
+/** 查最新版。回傳 [['tag','name','notes','zip','url']|null, 錯誤訊息|null]。成功的結果暫存 6 小時，失敗的 30 分鐘；$force 時重查 */
 function update_latest($force = false) {
     if (!$force) {
         $c = json_decode(setting('upd_cache', ''), true);
-        if (is_array($c) && isset($c['t']) && time() - $c['t'] < 6 * 3600) return [$c['r'], $c['e'] ?? null];
+        if (is_array($c) && isset($c['t']) && time() - $c['t'] < ($c['r'] ? 6 * 3600 : 1800)) return [$c['r'], $c['e'] ?? null];
     }
-    $fail = function ($msg) { set_setting('upd_cache', json_encode(['t' => time(), 'r' => null, 'e' => $msg], JSON_UNESCAPED_UNICODE)); return [null, $msg]; };
+    $save = function ($r, $e) { set_setting('upd_cache', json_encode(['t' => time(), 'r' => $r, 'e' => $e], JSON_UNESCAPED_UNICODE)); return [$r, $e]; };
+    $base = 'https://github.com/' . UPDATE_REPO;
+    // 1. 先用 API：有更新說明，也找得到附加的 zip
     $err = '';
     $tmp = fetch_url_to_tmp('https://api.github.com/repos/' . UPDATE_REPO . '/releases/latest', $err);
-    if (!$tmp) return $fail(strpos($err, '404') !== false ? '這個倉庫還沒有發布任何版本' : '查不到最新版本：' . $err);
-    $d = json_decode((string)file_get_contents($tmp), true);
-    @unlink($tmp);
-    if (!is_array($d) || empty($d['tag_name'])) return $fail('GitHub 回傳的資料看不懂');
-    $zip = '';
-    foreach ((array)($d['assets'] ?? []) as $a) {
-        if (preg_match('/\.zip$/i', (string)($a['name'] ?? '')) && !empty($a['browser_download_url'])) { $zip = $a['browser_download_url']; break; }
+    if ($tmp) {
+        $d = json_decode((string)file_get_contents($tmp), true);
+        @unlink($tmp);
+        if (is_array($d) && !empty($d['tag_name'])) {
+            $zip = '';
+            foreach ((array)($d['assets'] ?? []) as $a) {
+                if (preg_match('/\.zip$/i', (string)($a['name'] ?? '')) && !empty($a['browser_download_url'])) { $zip = $a['browser_download_url']; break; }
+            }
+            if ($zip === '') $zip = $base . '/archive/refs/tags/' . rawurlencode($d['tag_name']) . '.zip';
+            return $save(['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? '')], null);
+        }
     }
-    if ($zip === '') $zip = (string)($d['zipball_url'] ?? '');
-    $r = ['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? '')];
-    set_setting('upd_cache', json_encode(['t' => time(), 'r' => $r, 'e' => null], JSON_UNESCAPED_UNICODE));
-    return [$r, null];
+    // 2. API 不能用（常見是 403：同一個網路一小時內查太多次）：改從網頁轉址找標籤，下載該版本的原始碼 zip
+    $tag = update_latest_tag_web();
+    if ($tag !== '') {
+        return $save(['tag' => $tag, 'name' => $tag, 'notes' => '', 'zip' => $base . '/archive/refs/tags/' . rawurlencode($tag) . '.zip', 'url' => $base . '/releases/tag/' . rawurlencode($tag)], null);
+    }
+    if (strpos($err, '404') !== false) return $save(null, '這個倉庫還沒有發布任何版本');
+    return $save(null, '查不到最新版本：' . ($err !== '' ? $err : '連不上 GitHub') . '。請確認電腦有連上網路，過一陣子再按「重新檢查」');
 }
 
 /** zip 裡的這個路徑要不要更新（相對網站資料夾） */

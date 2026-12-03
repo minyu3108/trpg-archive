@@ -34,7 +34,8 @@ page_head('更新', ['admin' => true, 'active' => 'dash']);
   <?php if ($err): ?><p class="bad"><?= h($err) ?></p><?php endif; ?>
 
   <?php if ($hasNew): ?>
-    <?php if (trim($latest['notes']) !== ''): ?><pre class="upd-notes"><?= h($latest['notes']) ?></pre><?php endif; ?>
+    <?php if (trim($latest['notes']) !== ''): ?><pre class="upd-notes"><?= h($latest['notes']) ?></pre>
+    <?php elseif ($latest['url'] !== ''): ?><p><a href="<?= h($latest['url']) ?>" target="_blank" rel="noopener noreferrer">看這一版改了什麼 ↗</a></p><?php endif; ?>
     <form method="post" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='更新中…';">
       <?= csrf_field() ?><input type="hidden" name="do" value="apply">
       <button class="btn primary big">更新到 <?= h($latest['tag']) ?></button>
