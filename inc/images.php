@@ -242,6 +242,31 @@ function tag_images(array $imgIds, array $charIds, $mode) {
     }
 }
 
+/** 角色頁的小貼紙 */
+function char_stickers($charId) {
+    $st = db()->prepare('SELECT s.id, s.image_id, s.x, s.y, s.w, s.rot, s.z, s.movable, i.file, i.thumb, i.nsfw FROM character_stickers s JOIN images i ON i.id = s.image_id WHERE s.character_id = ? ORDER BY s.z, s.id');
+    $st->execute([(int)$charId]);
+    return $st->fetchAll();
+}
+/** 整批換掉某位角色的貼紙。$list 每筆：image_id、x、y、w、rot、movable（z 依清單順序） */
+function save_char_stickers($charId, array $list) {
+    $pdo = db();
+    $pdo->beginTransaction();
+    $pdo->prepare('DELETE FROM character_stickers WHERE character_id = ?')->execute([(int)$charId]);
+    $ok = $pdo->prepare('SELECT 1 FROM images WHERE id = ?');
+    $ins = $pdo->prepare('INSERT INTO character_stickers (character_id, image_id, x, y, w, rot, z, movable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    $n = 0;
+    foreach (array_slice($list, 0, 60) as $z => $s) {
+        $img = (int)($s['image_id'] ?? 0);
+        $ok->execute([$img]); if (!$ok->fetchColumn()) continue;
+        $ins->execute([(int)$charId, $img, max(-50, min(150, round((float)($s['x'] ?? 50), 3))), max(-500, min(100000, (int)($s['y'] ?? 0))),
+            max(20, min(1200, (int)($s['w'] ?? 120))), ((int)($s['rot'] ?? 0) + 540) % 360 - 180, (int)$z, empty($s['movable']) ? 0 : 1]);
+        $n++;
+    }
+    $pdo->commit();
+    return $n;
+}
+
 function set_portrait($charId, $imageId) {
     if ((int)$imageId <= 0) {   // 0＝不使用立繪（圖片仍留在圖庫）
         db()->prepare('UPDATE characters SET portrait_id = NULL WHERE id = ?')->execute([(int)$charId]);
@@ -349,8 +374,8 @@ function image_query(array $f, $page, $per) {
     if (isset($f['au']) && $f['au'] === '-') {
         $where[] = "i.author = ''";
     } elseif (!empty($f['au'])) {
-        $where[] = 'i.author = ?';
-        $args[] = (string)$f['au'];
+        $where[] = "CONCAT('、', i.author, '、') LIKE ?";   // 多位作者時，只要其中一位符合
+        $args[] = '%、' . addcslashes((string)$f['au'], '%_\\') . '、%';
     }
     if (($f['nsfw'] ?? '') === 'only') $where[] = 'i.nsfw = 1';
     elseif (($f['nsfw'] ?? '') === 'hide') $where[] = 'i.nsfw = 0';

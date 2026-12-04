@@ -17,7 +17,7 @@ $kind = isset(KINDS[$_POST['kind'] ?? '']) ? $_POST['kind'] : 'art';
 $chars = ids(explode(',', (string)($_POST['chars'] ?? '')));
 $sc = parse_pl((string)($_POST['sc'] ?? ''));   // 劇本標籤名稱
 $nsfwIn = !empty($_POST['nsfw']) ? 1 : 0;
-$authorIn = mb_substr(trim((string)($_POST['author'] ?? '')), 0, 100);
+$authorIn = author_norm($_POST['author'] ?? '');   // 多位作者存成「A、B」
 
 try {
     switch ($do) {
@@ -69,10 +69,11 @@ try {
             $mode = in_array($_POST['mode'] ?? '', ['add', 'remove', 'set'], true) ? $_POST['mode'] : 'add';
             tag_scenarios(ids($_POST['ids'] ?? []), $sc, $mode);
             json_out(['ok' => true]);
-        case 'meta':   // 批次：mode = nsfw_on / nsfw_off / author（author 空字串＝清除作者）
+        case 'meta':   // 批次：mode = nsfw_on / nsfw_off / author（取代；空字串＝清除）/ author_add（加上）
             $m = (string)($_POST['mode'] ?? '');
             if ($m === 'nsfw_on' || $m === 'nsfw_off') set_image_meta(ids($_POST['ids'] ?? []), $m === 'nsfw_on' ? 1 : 0, null);
             elseif ($m === 'author') set_image_meta(ids($_POST['ids'] ?? []), null, $authorIn);
+            elseif ($m === 'author_add') set_image_meta(ids($_POST['ids'] ?? []), null, $authorIn, true);
             json_out(['ok' => true]);
         case 'kind':
             $in = ids($_POST['ids'] ?? []);
@@ -131,6 +132,10 @@ try {
         case 'story_pick':    // 故事配圖：與目前標籤相關的圖片（all=1 則列出全部）
             $rows = story_image_candidates($chars, $sc, !empty($_POST['all']));
             json_out(['ok' => true, 'imgs' => array_map(function ($r) { return ['id' => (int)$r['id'], 'thumb' => img_url($r), 'title' => $r['title'], 'kind' => isset(KINDS[$r['kind']]) ? KINDS[$r['kind']] : '', 'nsfw' => (int)$r['nsfw']]; }, $rows)]);
+        case 'stickers_save': // 角色頁的小貼紙：data＝JSON 陣列，整批取代
+            $list = json_decode((string)($_POST['data'] ?? '[]'), true);
+            if (!is_array($list)) json_out(['ok' => false, 'msg' => '資料格式不對']);
+            json_out(['ok' => true, 'n' => save_char_stickers((int)($_POST['char'] ?? 0), $list)]);
         case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
             $cid = (int)($_POST['char'] ?? 0);
             if (isset($_POST['fit'])) db()->prepare('UPDATE characters SET bg_fit = ? WHERE id = ?')->execute([$_POST['fit'] === 'contain' ? 'contain' : 'cover', $cid]);

@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 23;
+const SCHEMA_VER = 26;
 
 function schema_sql() {
     return [
@@ -179,6 +179,20 @@ function schema_sql() {
             CONSTRAINT fk_si_story FOREIGN KEY (story_id) REFERENCES stories (id) ON DELETE CASCADE,
             CONSTRAINT fk_si_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 角色頁的小貼紙：x＝中心點在頁面寬度的位置（%）、y＝中心點離頁面頂端的距離（px）、w＝寬度（px）、rot＝旋轉角度
+        "CREATE TABLE IF NOT EXISTS character_stickers (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            character_id INT UNSIGNED NOT NULL,
+            image_id INT UNSIGNED NOT NULL,
+            x DECIMAL(7,3) NOT NULL DEFAULT 50,
+            y INT NOT NULL DEFAULT 200,
+            w SMALLINT UNSIGNED NOT NULL DEFAULT 120,
+            rot SMALLINT NOT NULL DEFAULT 0,
+            z SMALLINT NOT NULL DEFAULT 0,
+            KEY idx_cs_char (character_id),
+            CONSTRAINT fk_cs_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE,
+            CONSTRAINT fk_cs_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
 
@@ -231,6 +245,12 @@ function run_schema(PDO $pdo) {
     }
     // 版本 23：圖片的「版本」（立繪差分用，例如 制服、便服），角色頁可以切換
     ensure_column($pdo, 'images', 'variant', "VARCHAR(60) NOT NULL DEFAULT ''");
+    // 版本 24：可以有多位作者，存成「A、B」；欄位放寬，舊資料的分隔符號統一
+    $pdo->exec("ALTER TABLE images MODIFY author VARCHAR(255) NOT NULL DEFAULT ''");
+    $fixA = $pdo->prepare('UPDATE images SET author = ? WHERE id = ?');
+    foreach ($pdo->query("SELECT id, author FROM images WHERE author REGEXP '[,，/／;；]'")->fetchAll() as $r) $fixA->execute([author_norm($r['author']), (int)$r['id']]);
+    // 版本 26：貼紙可以設成「不固定」，訪客能拖動，但重新整理就回到原位
+    ensure_column($pdo, 'character_stickers', 'movable', 'TINYINT(1) NOT NULL DEFAULT 0');
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);

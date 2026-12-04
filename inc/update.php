@@ -23,7 +23,7 @@ function update_latest_tag_web() {
     return preg_match('~^location:\s*\S*/releases/tag/([^\s/?#]+)~mi', $head, $m) ? urldecode($m[1]) : '';
 }
 
-/** 查最新版。回傳 [['tag','name','notes','zip','url','date']|null, 錯誤訊息|null]。成功的結果暫存 6 小時，失敗的 30 分鐘；$force 時重查 */
+/** 查最新版。回傳 [['tag','name','notes','zip','url','date','list']|null, 錯誤訊息|null]；list＝最近各版本的說明（新版在前）。成功的結果暫存 6 小時，失敗的 30 分鐘；$force 時重查 */
 function update_latest($force = false) {
     if (!$force) {
         $c = json_decode(setting('upd_cache', ''), true);
@@ -31,19 +31,27 @@ function update_latest($force = false) {
     }
     $save = function ($r, $e) { set_setting('upd_cache', json_encode(['t' => time(), 'r' => $r, 'e' => $e], JSON_UNESCAPED_UNICODE)); return [$r, $e]; };
     $base = 'https://github.com/' . UPDATE_REPO;
-    // 1. 先用 API：有更新說明，也找得到附加的 zip
+    // 1. 先用 API 抓最近的版本清單：有每一版的更新說明，也找得到附加的 zip
     $err = '';
-    $tmp = fetch_url_to_tmp('https://api.github.com/repos/' . UPDATE_REPO . '/releases/latest', $err);
+    $tmp = fetch_url_to_tmp('https://api.github.com/repos/' . UPDATE_REPO . '/releases?per_page=40', $err);
     if ($tmp) {
-        $d = json_decode((string)file_get_contents($tmp), true);
+        $all = json_decode((string)file_get_contents($tmp), true);
         @unlink($tmp);
-        if (is_array($d) && !empty($d['tag_name'])) {
+        $list = [];
+        foreach (is_array($all) ? $all : [] as $d) {
+            if (!is_array($d) || empty($d['tag_name']) || !empty($d['draft']) || !empty($d['prerelease'])) continue;
             $zip = '';
             foreach ((array)($d['assets'] ?? []) as $a) {
                 if (preg_match('/\.zip$/i', (string)($a['name'] ?? '')) && !empty($a['browser_download_url'])) { $zip = $a['browser_download_url']; break; }
             }
             if ($zip === '') $zip = $base . '/archive/refs/tags/' . rawurlencode($d['tag_name']) . '.zip';
-            return $save(['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? ''), 'date' => substr((string)($d['published_at'] ?? ''), 0, 10)], null);
+            $list[] = ['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? ''), 'date' => substr((string)($d['published_at'] ?? ''), 0, 10)];
+        }
+        usort($list, function ($a, $b) { return version_compare(ver_norm($b['tag']), ver_norm($a['tag'])); });   // 新版在前
+        if ($list) {
+            $r = $list[0];
+            $r['list'] = array_map(function ($x) { unset($x['zip']); return $x; }, $list);   // 每一版的說明（更新頁會列出來）
+            return $save($r, null);
         }
     }
     // 2. API 不能用（常見是 403：同一個網路一小時內查太多次）：改從網頁轉址找標籤，下載該版本的原始碼 zip

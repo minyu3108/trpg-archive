@@ -100,7 +100,7 @@ page_head($c['name']);
     <?php if ($c['p_file']): ?>
       <a href="<?= h(asset($c['p_file'])) ?>" data-lb="<?= h(json_encode(['full' => asset($c['p_file']), 'title' => $c['name'], 'kind' => '立繪', 'source' => '', 'chars' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><img src="<?= h(asset($c['p_file'])) ?>" alt="<?= h($c['name']) ?>"></a>
     <?php else: ?><span class="ph big"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?>
-    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button></div><?php endif; ?>
+    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button><button type="button" class="pchange" id="stkchange" title="把圖片當小貼紙放在這一頁任何地方">✦ 貼紙</button></div><?php endif; ?>
   </div>
   <div class="info">
     <h1><?= h($c['name']) ?></h1>
@@ -191,7 +191,7 @@ page_head($c['name']);
 <?php endif; ?>
 <?php if (is_admin()):
     $pimgs = [];
-    foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
+    foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
     echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
@@ -212,5 +212,8 @@ document.addEventListener('keydown', function (e) {
   if (a) location.href = a.href;
 });
 </script>
+<?php endif; ?>
+<?php $stks = char_stickers($id); if ($stks || is_admin()): ?>
+<div class="stk-layer" id="stkLayer"><?php foreach ($stks as $sk): ?><img class="stk<?= $sk['nsfw'] ? ' nsfw' : '' ?><?= $sk['movable'] ? ' stk-move' : '' ?>" data-mv="<?= (int)$sk['movable'] ?>" src="<?= h(img_url($sk, false)) ?>" alt="" loading="lazy" data-img="<?= (int)$sk['image_id'] ?>" data-x="<?= h((string)(float)$sk['x']) ?>" data-y="<?= (int)$sk['y'] ?>" data-w="<?= (int)$sk['w'] ?>" data-rot="<?= (int)$sk['rot'] ?>" style="left:<?= (float)$sk['x'] ?>%;top:<?= (int)$sk['y'] ?>px;width:<?= (int)$sk['w'] ?>px;transform:translate(-50%,-50%) rotate(<?= (int)$sk['rot'] ?>deg)"><?php endforeach; ?></div>
 <?php endif; ?>
 <?php page_foot(); ?>

@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok()) {
         $src = trim((string)($_POST['source_url'] ?? ''));
         if ($src !== '' && !preg_match('#^https?://\S+$#i', $src)) $src = '';
         db()->prepare('UPDATE images SET title = ?, kind = ?, note = ?, source_url = ?, nsfw = ?, author = ?, variant = ? WHERE id = ?')
-            ->execute([mb_substr(trim((string)($_POST['title'] ?? '')), 0, 200), $kind, (string)($_POST['note'] ?? ''), mb_substr($src, 0, 500), empty($_POST['nsfw']) ? 0 : 1, mb_substr(trim((string)($_POST['author'] ?? '')), 0, 100), mb_substr(trim((string)($_POST['variant'] ?? '')), 0, 60), $id]);
+            ->execute([mb_substr(trim((string)($_POST['title'] ?? '')), 0, 200), $kind, (string)($_POST['note'] ?? ''), mb_substr($src, 0, 500), empty($_POST['nsfw']) ? 0 : 1, author_norm($_POST['author'] ?? ''), mb_substr(trim((string)($_POST['variant'] ?? '')), 0, 60), $id]);
         // 日期：欄位值和原本一樣就不動（保留自動擷取的來源）；改了就記為手動，清空則視為沒有日期
         $tk = trim((string)($_POST['taken'] ?? ''));
         $cur = $im['taken_at'] ? substr($im['taken_at'], 0, 10) : '';
@@ -63,7 +63,7 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
       <label>類型<select name="kind"><?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>" <?= $im['kind'] === $k ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></label>
       <div class="field"><span class="lbl">角色標籤</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode($selected)) ?>"></div></div>
       <label>關聯劇本／活動（多個用頓號分隔）<input name="sc" value="<?= h(implode('、', sc_names($im['sc']))) ?>" list="scList" maxlength="200" autocomplete="off" placeholder="例如：雨夜之後"></label>
-      <label>作者（選填）<input name="author" value="<?= h($im['author']) ?>" list="aList" maxlength="100" autocomplete="off" placeholder="繪師或創作者名稱"></label>
+      <label>作者（選填，多位用「、」分隔）<input name="author" value="<?= h($im['author']) ?>" list="aList" maxlength="255" autocomplete="off" placeholder="例如：小明、小華"></label>
       <?php $srcLabel = ['exif' => 'EXIF 拍攝日', 'url' => '網址裡的時間', 'name' => '檔名裡的日期', 'file' => '上傳時檔案的修改日', 'manual' => '手動填寫']; ?>
       <label>日期（時間軸用）<input type="date" name="taken" value="<?= h($im['taken_at'] ? substr($im['taken_at'], 0, 10) : '') ?>">
         <span class="dim"><?= $im['taken_at'] ? '來源：' . h(isset($srcLabel[$im['taken_src']]) ? $srcLabel[$im['taken_src']] : '自動') : '沒有找到日期，時間軸會用上傳日（' . h(substr($im['created_at'], 0, 10)) . '）當估計' ?></span></label>

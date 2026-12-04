@@ -296,6 +296,67 @@
     });
   });
 
+  // 角色頁的「不固定」貼紙：誰都可以拖動、拉右下角圓點縮放和旋轉（和編輯時一樣），不會儲存，重新整理就回到原本的位置
+  (function () {
+    var layer = document.getElementById('stkLayer'); if (!layer) return;
+    var cur = null, drag = null, frame = null, knob = null;
+    function editing() { return document.body.classList.contains('stk-editing'); }
+    function st(img) {   // 從畫面上的樣式讀出目前狀態
+      var m = /rotate\((-?[\d.]+)deg\)/.exec(img.style.transform || '');
+      return { x: parseFloat(img.style.left) || 0, y: parseFloat(img.style.top) || 0, w: parseFloat(img.style.width) || img.offsetWidth, rot: m ? parseFloat(m[1]) : 0 };
+    }
+    function apply(img, d) {
+      img.style.left = d.x + '%'; img.style.top = d.y + 'px'; img.style.width = d.w + 'px';
+      img.style.transform = 'translate(-50%,-50%) rotate(' + d.rot + 'deg)';
+      place();
+    }
+    function place() {
+      if (!frame) return;
+      if (!cur || editing()) { frame.hidden = true; return; }
+      var d = st(cur);
+      frame.hidden = false;
+      frame.style.left = d.x + '%'; frame.style.top = d.y + 'px';
+      frame.style.width = cur.offsetWidth + 'px'; frame.style.height = cur.offsetHeight + 'px';
+      frame.style.transform = 'translate(-50%,-50%) rotate(' + d.rot + 'deg)';
+    }
+    function ensureFrame() {
+      if (frame && frame.isConnected) return;
+      frame = document.createElement('div'); frame.className = 'stk-frame stk-vframe'; frame.hidden = true;
+      knob = document.createElement('span'); knob.className = 'stk-knob'; knob.title = '拉這裡縮放、旋轉';
+      frame.appendChild(knob); layer.appendChild(frame);
+    }
+    document.addEventListener('pointerdown', function (e) {
+      if (editing()) return;
+      var t = e.target;
+      if (knob && t === knob && cur) {
+        e.preventDefault();
+        var r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = st(cur);
+        drag = { mode: 'size', cx: cx, cy: cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1, a0: Math.atan2(e.clientY - cy, e.clientX - cx), w0: d.w, r0: d.rot };
+      } else if (t.classList && t.classList.contains('stk-move') && layer.contains(t)) {
+        e.preventDefault();
+        ensureFrame(); cur = t; place();
+        drag = { mode: 'move', x: e.clientX, y: e.clientY, d0: st(t), lw: layer.getBoundingClientRect().width };
+        t.classList.add('dragging');
+      } else { cur = null; place(); return; }   // 點到別的地方：收起選取框
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!drag || !cur) return;
+      var d = st(cur);
+      if (drag.mode === 'move') {
+        d.x = drag.d0.x + (e.clientX - drag.x) / drag.lw * 100;
+        d.y = drag.d0.y + (e.clientY - drag.y);
+      } else {
+        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d0)));
+        var rot = drag.r0 + (Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
+        if (e.shiftKey) rot = Math.round(rot / 15) * 15;
+        d.rot = Math.round(((rot % 360) + 540) % 360 - 180);
+      }
+      apply(cur, d);
+    });
+    function end() { if (cur) cur.classList.remove('dragging'); drag = null; }
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  })();
+
   // 「模糊 NSFW」開關：記在這個瀏覽器，預設開啟（實際模糊由 CSS 依 <html data-blur> 決定）
   [].forEach.call(document.querySelectorAll('[data-nsfw-toggle]'), function (cb) {
     cb.checked = document.documentElement.getAttribute('data-blur') !== 'off';
@@ -614,11 +675,11 @@
       a.href = APP.base + 'character.php?id=' + c.id;
       cap.appendChild(a);
     });
-    if (d.author) {
-      var au = el('a', 'au-tag', '✎ ' + d.author);
-      au.href = APP.base + 'gallery.php?au=' + encodeURIComponent(d.author);
+    String(d.author || '').split('、').filter(Boolean).forEach(function (name) {   // 多位作者各自一個連結
+      var au = el('a', 'au-tag', '✎ ' + name);
+      au.href = APP.base + 'gallery.php?au=' + encodeURIComponent(name);
       cap.appendChild(au);
-    }
+    });
     if (d.nsfw) cap.appendChild(el('span', 'nsfw-badge', 'NSFW'));
     (d.sc || []).forEach(function (s) {
       var a = el('a', 'sc-tag', '# ' + s.name);

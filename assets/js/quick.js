@@ -212,8 +212,211 @@
     document.body.appendChild(pn);
   }
 
+  /* 小貼紙：把這位角色的圖片放在頁面任何地方。拖曳移動、右下角的圓點調大小，面板可旋轉、調圖層、刪除；按儲存才寫入 */
+  function openStickers() {
+    var P = window.CHAR_PORTRAIT, layer = document.getElementById('stkLayer');
+    if (!layer || document.querySelector('.stkpanel')) return;
+    [].forEach.call(layer.querySelectorAll('.stk-vframe'), function (x) { x.remove(); });   // 訪客拖動用的選取框不要算進去
+    var orig = layer.innerHTML, sel = null;
+    document.body.classList.add('stk-editing');
+    function data(img) { return { x: +img.getAttribute('data-x'), y: +img.getAttribute('data-y'), w: +img.getAttribute('data-w'), rot: +img.getAttribute('data-rot') }; }
+    function put(img, d) {
+      ['x', 'y', 'w', 'rot'].forEach(function (k) { img.setAttribute('data-' + k, String(Math.round(d[k] * 1000) / 1000)); });
+      img.style.left = d.x + '%'; img.style.top = d.y + 'px'; img.style.width = d.w + 'px';
+      img.style.transform = 'translate(-50%,-50%) rotate(' + d.rot + 'deg)';
+      if (img === sel) place();
+    }
+    // 選取框與調大小的圓點
+    var frame = el('div', 'stk-frame'), knob = el('span', 'stk-knob');
+    frame.appendChild(knob); layer.appendChild(frame); frame.hidden = true;
+    function place() {
+      if (!sel) { frame.hidden = true; return; }
+      var d = data(sel);
+      frame.hidden = false;
+      frame.style.left = d.x + '%'; frame.style.top = d.y + 'px';
+      frame.style.width = sel.offsetWidth + 'px'; frame.style.height = sel.offsetHeight + 'px';
+      frame.style.transform = 'translate(-50%,-50%) rotate(' + d.rot + 'deg)';
+    }
+    function pick(img) {
+      sel = img; place(); sync(); if (typeof renderList === 'function') renderList();
+    }
+    // 面板
+    var pn = el('div', 'bgadj stkpanel');
+    var hd = el('div', 'bgadj-h'); hd.appendChild(el('h3', '', '小貼紙')); pn.appendChild(hd);
+    var add = el('button', 'btn sm', '＋ 加一張'); add.type = 'button';
+    pn.appendChild(add);
+    // 元件總覽：最上層排在最上面；拖左邊的 ⋮⋮ 可以調整上下層，點一列就選取那張貼紙
+    var ovT = el('div', 'stk-ovt', '元件總覽'), ov = el('div', 'stk-ov');
+    pn.appendChild(ovT); pn.appendChild(ov);
+    function renderList() {
+      ov.textContent = '';
+      var list = stickers().slice().reverse();
+      ovT.textContent = '元件總覽（' + list.length + '）';
+      list.forEach(function (img, i) {
+        var row = el('div', 'stk-row' + (img === sel ? ' on' : ''));
+        row._stk = img;
+        var hdl = el('span', 'stk-hdl', '⋮⋮'); hdl.title = '拖曳調整上下層';
+        var th = el('img'); th.src = img.src; th.alt = '';
+        var nm = el('span', 'stk-nm', (i === 0 ? '最上層' : (i === list.length - 1 ? '最下層' : '第 ' + (i + 1) + ' 層')));
+        // 固定／可拖動：點一下切換（固定＝大家看到的位置不動；可拖動＝訪客能拖，重新整理回原位）
+        var mvOn = img.getAttribute('data-mv') === '1';
+        var fx = el('button', 'stk-fix' + (mvOn ? '' : ' on'), mvOn ? '可拖動' : '📌 固定'); fx.type = 'button';
+        fx.title = '點一下切換：固定／訪客可拖動';
+        fx.onclick = function (e) {
+          e.stopPropagation();
+          var nowMv = img.getAttribute('data-mv') !== '1';
+          img.setAttribute('data-mv', nowMv ? '1' : '0'); img.classList.toggle('stk-move', nowMv);
+          if (img === sel) fix.checked = !nowMv;
+          renderList();
+        };
+        row.appendChild(hdl); row.appendChild(th); row.appendChild(nm); row.appendChild(fx);
+        row.onclick = function () { pick(img); };
+        hdl.addEventListener('pointerdown', function (e) { startSort(e, row); });
+        ov.appendChild(row);
+      });
+      if (!list.length) ov.appendChild(el('div', 'dim', '還沒有貼紙'));
+    }
+    // 拖曳排序（滑鼠、觸控都可以）
+    function startSort(e, row) {
+      e.preventDefault(); e.stopPropagation();
+      row.classList.add('moving');
+      function mv(ev) {
+        var rows = [].slice.call(ov.querySelectorAll('.stk-row'));
+        for (var i = 0; i < rows.length; i++) {
+          var b = rows[i].getBoundingClientRect();
+          if (rows[i] !== row && ev.clientY > b.top && ev.clientY < b.bottom) {
+            ov.insertBefore(row, ev.clientY < b.top + b.height / 2 ? rows[i] : rows[i].nextSibling);
+            break;
+          }
+        }
+      }
+      function upH() {
+        document.removeEventListener('pointermove', mv);
+        row.classList.remove('moving');
+        // 依清單順序重排圖層：清單最下面的放最底
+        [].slice.call(ov.querySelectorAll('.stk-row')).reverse().forEach(function (rw) { layer.insertBefore(rw._stk, frame); });
+        place(); renderList();
+      }
+      document.addEventListener('pointermove', mv);
+      document.addEventListener('pointerup', upH, { once: true });
+    }
+    var tip = el('div', 'dim', '拖曳貼紙移動位置；拉右下角圓點可以同時調大小和旋轉（按住 Shift 每次轉 15°）。'); pn.appendChild(tip);
+    var rotL = el('label'), rotT = el('span', '', '旋轉 '), rotV = el('b', '', '0°'), rot = el('input');
+    rot.type = 'range'; rot.min = -180; rot.max = 180; rot.step = 1;
+    rotT.appendChild(rotV); rotL.appendChild(rotT); rotL.appendChild(rot); pn.appendChild(rotL);
+    var fixL = el('label', 'check'), fix = el('input'); fix.type = 'checkbox';
+    fixL.appendChild(fix); fixL.appendChild(document.createTextNode(' 固定元件'));
+    fixL.title = '勾選：大家看到的位置都固定不動。不勾：訪客可以拖著玩，重新整理就回到儲存時的位置';
+    pn.appendChild(fixL);
+    fix.onchange = function () { if (!sel) return; sel.setAttribute('data-mv', fix.checked ? '0' : '1'); sel.classList.toggle('stk-move', !fix.checked); renderList(); };
+    var tools = el('div', 'actions');
+    var up = el('button', 'btn ghost sm', '移到最上層'); up.type = 'button';
+    var down = el('button', 'btn ghost sm', '移到最下層'); down.type = 'button';
+    var del = el('button', 'btn ghost sm danger', '刪除'); del.type = 'button';
+    tools.appendChild(up); tools.appendChild(down); tools.appendChild(del); pn.appendChild(tools);
+    var act = el('div', 'actions'), msg = el('div', 'dim');
+    var save = el('button', 'btn primary sm', '儲存'); save.type = 'button';
+    var cancel = el('button', 'btn ghost sm', '取消'); cancel.type = 'button';
+    act.appendChild(save); act.appendChild(cancel); pn.appendChild(act); pn.appendChild(msg);
+    function sync() {
+      var on = !!sel;
+      rotL.hidden = tools.hidden = fixL.hidden = !on;
+      if (on) { var r = data(sel).rot; rot.value = r; rotV.textContent = r + '°'; fix.checked = sel.getAttribute('data-mv') !== '1'; }
+    }
+    function rot2ui(v) { rot.value = v; rotV.textContent = v + '°'; }
+    rot.oninput = function () { if (!sel) return; var d = data(sel); d.rot = +rot.value; rotV.textContent = d.rot + '°'; put(sel, d); };
+    up.onclick = function () { if (sel) { layer.insertBefore(sel, frame); place(); renderList(); } };
+    down.onclick = function () { if (sel) { layer.insertBefore(sel, layer.firstChild); place(); renderList(); } };
+    del.onclick = function () { if (sel) { sel.remove(); sel = null; place(); sync(); renderList(); } };
+    function stickers() { return [].slice.call(layer.querySelectorAll('img.stk')); }
+    // 加一張：從這位角色的圖片挑
+    add.onclick = function () {
+      closeModal();
+      modal = el('div', 'qmodal');
+      var box = el('div', 'qbox');
+      box.appendChild(el('h3', '', '挑一張圖當貼紙'));
+      box.appendChild(el('div', 'dim', P.imgs.length ? '去背的 PNG 最適合當貼紙。' : '這位角色還沒有圖片。'));
+      var grid = el('div', 'pgrid');
+      P.imgs.forEach(function (im) {
+        var b = el('button', 'pcell' + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
+        var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
+        b.appendChild(i); b.appendChild(el('span', '', im.kind)); b.title = im.title;
+        b.onclick = function () {
+          closeModal();
+          var img = el('img', 'stk'); img.src = im.full; img.alt = ''; img.setAttribute('data-img', im.id); img.setAttribute('data-mv', '0');
+          var r = layer.getBoundingClientRect();
+          // 放在目前畫面的正中間
+          put(img, { x: Math.round((window.innerWidth / 2 - r.left) / r.width * 1000) / 10, y: Math.round(window.innerHeight / 2 - r.top), w: 140, rot: 0 });
+          layer.insertBefore(img, frame);
+          img.onload = place;
+          pick(img);
+        };
+        grid.appendChild(b);
+      });
+      var sc = el('div', 'pscroll'); sc.appendChild(grid); box.appendChild(sc);
+      var a2 = el('div', 'actions'), cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = closeModal;
+      a2.appendChild(cl); box.appendChild(a2);
+      modal.appendChild(box);
+      modal.addEventListener('mousedown', function (e) { if (e.target === modal) closeModal(); });
+      document.body.appendChild(modal);
+    };
+    // 拖曳移動、拉圓點調大小
+    var drag = null;
+    function onDown(e) {
+      var t = e.target;
+      if (t === knob) {
+        e.preventDefault(); e.stopPropagation();
+        var d = data(sel), r = sel.getBoundingClientRect();
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        drag = { mode: 'size', cx: cx, cy: cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy), a0: Math.atan2(e.clientY - cy, e.clientX - cx), w0: d.w, r0: d.rot };
+      } else if (t.classList && t.classList.contains('stk') && layer.contains(t)) {
+        e.preventDefault();
+        pick(t);
+        drag = { mode: 'move', x: e.clientX, y: e.clientY, d0: data(t), lw: layer.getBoundingClientRect().width };
+      } else return;
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp, { once: true });
+    }
+    function onMove(e) {
+      if (!drag || !sel) return;
+      var d = data(sel);
+      if (drag.mode === 'move') {
+        d.x = drag.d0.x + (e.clientX - drag.x) / drag.lw * 100;
+        d.y = drag.d0.y + (e.clientY - drag.y);
+      } else {
+        // 圓點離中心的距離決定大小，繞著中心轉的角度決定旋轉；按住 Shift 時每 15° 一格
+        var dist = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
+        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * dist / (drag.d0 || 1))));
+        var rot = drag.r0 + (Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
+        if (e.shiftKey) rot = Math.round(rot / 15) * 15;
+        d.rot = Math.round(((rot % 360) + 540) % 360 - 180);
+        rot2ui(d.rot);
+      }
+      put(sel, d);
+    }
+    function onUp() { drag = null; document.removeEventListener('pointermove', onMove); }
+    layer.addEventListener('pointerdown', onDown);
+    function finish() {
+      layer.removeEventListener('pointerdown', onDown);
+      frame.remove(); pn.remove();
+      document.body.classList.remove('stk-editing');
+    }
+    cancel.onclick = function () { finish(); layer.innerHTML = orig; };
+    save.onclick = function () {
+      var list = stickers().map(function (img) { var d = data(img); return { image_id: +img.getAttribute('data-img'), x: d.x, y: d.y, w: d.w, rot: d.rot, movable: img.getAttribute('data-mv') === '1' ? 1 : 0 }; });
+      msg.textContent = '儲存中…';
+      post({ do: 'stickers_save', char: P.char, data: JSON.stringify(list) }).then(function (r) {
+        if (r.ok) { msg.textContent = '已儲存 ' + r.n + ' 張貼紙'; finish(); location.reload(); } else msg.textContent = r.msg || '儲存失敗';
+      }, function () { msg.textContent = '儲存失敗'; });
+    };
+    sync(); renderList();
+    document.body.appendChild(pn);
+    if (!stickers().length) add.onclick();
+  }
+
   if (window.CHAR_PORTRAIT) {
-    var pbtn = document.getElementById('pchange'), bbtn = document.getElementById('bgchange');
+    var pbtn = document.getElementById('pchange'), bbtn = document.getElementById('bgchange'), sbtn = document.getElementById('stkchange');
+    if (sbtn) sbtn.onclick = openStickers;
     if (pbtn) pbtn.onclick = function () { openPick(false); };
     if (bbtn) bbtn.onclick = function () { openPick(true); };
   }
@@ -418,7 +621,7 @@
         kind.appendChild(o);
       });
       var sc = el('input'); sc.value = (d.sc || []).map(function (x) { return x.name; }).join('、'); sc.setAttribute('list', 'scList'); sc.maxLength = 200; sc.placeholder = '例如：雨夜之後';
-      var au = el('input'); au.value = d.author || ''; au.setAttribute('list', 'aList'); au.maxLength = 100; au.placeholder = '繪師或創作者名稱';
+      var au = el('input'); au.value = d.author || ''; au.setAttribute('list', 'aList'); au.maxLength = 255; au.placeholder = '繪師或創作者，多位用「、」分隔';
       var nsfw = el('input'); nsfw.type = 'checkbox'; nsfw.checked = !!d.nsfw;
       var nsfwLabel = el('label', 'check'); nsfwLabel.appendChild(nsfw); nsfwLabel.appendChild(document.createTextNode(' NSFW（縮圖模糊）'));
       var pk = el('div', 'picker pop');

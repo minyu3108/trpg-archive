@@ -36,7 +36,7 @@ page_head('新增圖片', ['admin' => true, 'active' => 'add']);
       <div class="field"><span class="lbl">角色</span><div class="picker" id="upPicker"></div></div>
       <label class="check" title="檔名或網址裡有角色名稱（或別名）時自動標上"><input type="checkbox" id="upDetect" checked> 從檔名自動辨識角色</label>
       <div class="field"><span class="lbl">劇本／活動</span><input id="upSc" list="scList" placeholder="多個用頓號分隔" maxlength="200" autocomplete="off"></div>
-      <div class="field"><span class="lbl">作者</span><input id="upAu" list="aList" maxlength="100" autocomplete="off"></div>
+      <div class="field"><span class="lbl">作者</span><input id="upAu" list="aList" maxlength="255" autocomplete="off" placeholder="多位用「、」分隔"></div>
       <label class="check"><input type="checkbox" id="upNsfw"> NSFW</label>
     </aside>
   </div>

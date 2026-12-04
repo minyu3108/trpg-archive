@@ -58,8 +58,9 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
       <button type="button" class="btn sm" data-batch-sc="remove">移除</button>
     </div>
     <div class="brow"><span class="blab">作者</span>
-      <input id="batchAu" list="aList" placeholder="作者…（留空＝清除）" maxlength="100" autocomplete="off">
-      <button type="button" class="btn sm" data-batch-meta="author">設定</button>
+      <input id="batchAu" list="aList" placeholder="作者…（多位用「、」分隔）" maxlength="255" autocomplete="off">
+      <button type="button" class="btn sm" data-batch-meta="author_add" title="保留原本的作者，再加上這些">加上</button>
+      <button type="button" class="btn sm" data-batch-meta="author" title="換成這些作者；留空＝清除">取代</button>
     </div>
     <div class="brow"><span class="blab">其他</span>
       <select id="batchKind"><option value="">更改類型…</option><?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>"><?= h($label) ?></option><?php endforeach; ?></select>

@@ -7,7 +7,7 @@ const BACKUP_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 function backup_tables() {
     return ['images', 'characters', 'image_characters', 'players', 'character_players', 'stories', 'story_characters', 'links',
             'scenarios', 'image_scenarios', 'story_scenarios', 'dup_ignore', 'videos', 'video_characters', 'video_scenarios',
-            'bgms', 'bgm_characters', 'bgm_scenarios', 'story_images'];
+            'bgms', 'bgm_characters', 'bgm_scenarios', 'story_images', 'character_stickers'];
 }
 function backup_upload_ok($name) {
     return preg_match('#^uploads/[A-Za-z0-9_./-]+$#', $name) && strpos($name, '..') === false

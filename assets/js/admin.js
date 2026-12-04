@@ -517,9 +517,10 @@
         var ids = selected(), mode = btn.getAttribute('data-batch-meta');
         if (!ids.length) { alert('請先勾選圖片'); return; }
         var data = { do: 'meta', mode: mode, ids: ids };
-        if (mode === 'author') {
+        if (mode === 'author' || mode === 'author_add') {
           data.author = document.getElementById('batchAu').value.trim();
-          if (data.author === '' && !confirm('沒有輸入作者，這會清除選取圖片的作者。要繼續嗎？')) return;
+          if (mode === 'author_add' && data.author === '') { alert('請先輸入要加上的作者'); return; }
+          if (mode === 'author' && data.author === '' && !confirm('沒有輸入作者，這會清除選取圖片的作者。要繼續嗎？')) return;
         }
         run(data);
       };
