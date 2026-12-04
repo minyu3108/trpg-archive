@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '
 
 $rows = db()->query(
     'SELECT c.*, p.file AS p_file, p.thumb AS p_thumb,
-            (SELECT COUNT(*) FROM image_characters ic WHERE ic.character_id = c.id) AS img_count
+            (SELECT COUNT(*) FROM image_characters ic JOIN images im ON im.id = ic.image_id WHERE ic.character_id = c.id AND im.kind = \'portrait\') AS img_count
      FROM characters c LEFT JOIN images p ON p.id = c.portrait_id
      WHERE c.is_other = 0
      ORDER BY c.sort_order, c.id'
@@ -63,9 +63,9 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
     <datalist id="plList"><?php foreach ($players as $p): ?><option value="<?= h($p['name']) ?>"><?php endforeach; ?></datalist>
     <button class="btn primary sm">套用</button>
     <button type="button" class="btn ghost sm" id="bulkClose">完成</button>
-    <span class="dim" id="dropMsg">選好角色後，把圖片檔拖進這個頁面，就會上傳並自動標上這些角色。</span>
   </div>
 </form>
+<p class="dim zipHint" id="zipMsg">把「立繪差分命名器」匯出的 ZIP，拖到角色的卡片上，差分會依圖片名稱存進該角色的「立繪」分類（ZIP 內有 sprite-namer.json 會依它的順序）。　<a href="https://minyu3108.github.io/sprite-namer/" target="_blank" rel="noopener noreferrer">工具連結 ↗</a></p>
 <div class="acgrid" id="rows">
   <?php foreach ($rows as $c):
       $pic = $c['p_file'] ? asset($c['p_thumb'] ?: $c['p_file']) : '';
@@ -77,7 +77,7 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
     <span class="acpic"><?php if ($pic): ?><img src="<?= h($pic) ?>" alt="" loading="lazy"><?php else: ?><span class="ph"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?></span>
     <span class="acbody">
       <b><?= h($c['name']) ?></b>
-      <span class="dim"><?= $c['pl'] ? h(pl_first($c['pl'])) : '未設 PL' ?>・<?= (int)$c['img_count'] ?> 張</span>
+      <span class="dim"><?= $c['pl'] ? h(pl_first($c['pl'])) : '未設 PL' ?>・立繪 <?= (int)$c['img_count'] ?> 張</span>
       <?php if (!$pic || !$hasSheet): ?><span class="acmiss"><?= !$pic ? '<em>缺立繪</em>' : '' ?><?= !$hasSheet ? '<em>缺角色卡</em>' : '' ?></span><?php endif; ?>
     </span>
   </a>
@@ -145,27 +145,84 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); vis().forEach(function (c) { box(c).checked = true; }); upd(); }
     else if (e.key === 'Escape') { cards.forEach(function (c) { box(c).checked = false; }); upd(); }
   });
-  // 拖圖片檔進頁面：上傳並標上目前選到的角色
-  var busy = false;
+  // 拖「立繪差分命名器」匯出的 ZIP 到角色頭像上：差分依圖片名稱存進該角色的「立繪」分類
+  var msg = document.getElementById('zipMsg'), busy = false, hint0 = msg.innerHTML, dropCard = null;
   function hasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return t && [].indexOf.call(t, 'Files') >= 0; }
-  document.addEventListener('dragover', function (e) { if (hasFiles(e)) { e.preventDefault(); if (on()) document.body.classList.add('filedrop'); } });
-  document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) document.body.classList.remove('filedrop'); });
-  document.addEventListener('drop', function (e) {
-    document.body.classList.remove('filedrop');
+  function picOf(e) { var t = e.target; return t && t.closest ? t.closest('.accard') : null; }
+  document.addEventListener('dragover', function (e) {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    var files = [].filter.call(e.dataTransfer.files, function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(f.name); });
-    var sel = ids();
-    if (!on() || !sel.length) { msg.textContent = '請先按「批次選取」並點選角色，再拖圖片進來。'; if (!on()) setBulk(true); return; }
-    if (!files.length || busy) { if (!files.length) msg.textContent = '沒有可用的圖片檔。'; return; }
-    busy = true; var ok = 0, fail = 0, i = 0, csrf = (document.querySelector('#bulkForm input[name=csrf]') || {}).value || (window.APP && APP.csrf) || '';
-    (function next() {
-      if (i >= files.length) { msg.textContent = '完成：成功 ' + ok + ' 張' + (fail ? '，失敗 ' + fail + ' 張' : '') + '，重新整理中…'; setTimeout(function () { location.reload(); }, 800); return; }
-      msg.textContent = '上傳中 ' + (i + 1) + ' / ' + files.length + '（標上 ' + sel.length + ' 位角色）…';
-      var fd = new FormData(); fd.append('do', 'upload'); fd.append('kind', 'art'); fd.append('chars', sel.join(','));
-      fd.append('file', files[i]); fd.append('csrf', csrf); fd.append('mtime', String(Math.round((files[i].lastModified || 0) / 1000)));
-      window.AdminKit.send(fd).then(function (r) { if (r && r.ok) ok++; else fail++; i++; next(); }, function () { fail++; i++; next(); });
-    })();
+    var p = picOf(e);
+    if (dropCard && dropCard !== p) dropCard.classList.remove('zipover');
+    dropCard = p; if (p) p.classList.add('zipover');
+  });
+  document.addEventListener('dragleave', function (e) { if (!e.relatedTarget && dropCard) { dropCard.classList.remove('zipover'); dropCard = null; } });
+  async function inflate(en) {
+    if (en.method === 0) return en.raw;
+    if (en.method === 8 && typeof DecompressionStream !== 'undefined')
+      return new Uint8Array(await new Response(new Blob([en.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    throw new Error('ZIP 用了不支援的壓縮方式，請用差分命名器匯出的 ZIP');
+  }
+  async function readZip(file) {
+    var buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), e = -1;
+    for (var i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('不是有效的 ZIP 檔');
+    var n = dv.getUint16(e + 10, true), off = dv.getUint32(e + 16, true), dec = new TextDecoder('utf-8'), out = [];
+    for (var k = 0; k < n; k++) {
+      if (dv.getUint32(off, true) !== 0x02014b50) throw new Error('ZIP 內容損壞');
+      var method = dv.getUint16(off + 10, true), cs = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lo = dv.getUint32(off + 42, true);
+      var flags = dv.getUint16(off + 8, true);
+      var name = dec.decode(buf.subarray(off + 46, off + 46 + nl)); off += 46 + nl + xl + cl;
+      if (name.slice(-1) === '/') continue;
+      var ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      out.push({ name: name, method: method, raw: buf.subarray(ds, ds + cs) });
+    }
+    return out;
+  }
+  var MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif' };
+  function bn(p) { return p.split('/').pop(); }
+  document.addEventListener('drop', async function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    var pic = picOf(e); if (dropCard) { dropCard.classList.remove('zipover'); dropCard = null; }
+    var f = [].filter.call(e.dataTransfer.files, function (x) { return /\.zip$/i.test(x.name); })[0];
+    if (!pic) { msg.textContent = '請把 ZIP 拖到某個角色的卡片上。'; return; }
+    if (!f) { msg.textContent = '這裡只收「立繪差分命名器」匯出的 .zip。'; return; }
+    if (busy) return;
+    var card = pic, cid = box(card).value, cname = card.querySelector('.acbody b').textContent;
+    busy = true;
+    try {
+      msg.textContent = '讀取 ' + f.name + '…';
+      var ents = await readZip(f), proj = null, imgs = [];
+      for (var i = 0; i < ents.length; i++) {
+        var en = ents[i], low = en.name.toLowerCase(), ext = (low.match(/\.([a-z0-9]+)$/) || [])[1] || '';
+        if (/(^|\/)__macosx\//i.test(low) || /^\./.test(bn(low))) continue;
+        if (ext === 'json') { if (!proj) { try { var o = JSON.parse(new TextDecoder().decode(await inflate(en))); if (o && o.app === 'sprite-namer' && Array.isArray(o.groups)) proj = o; } catch (x) { /* 忽略 */ } } }
+        else if (MIME[ext]) imgs.push({ en: en, name: bn(en.name), ext: ext, path: en.name });
+      }
+      if (!imgs.length) throw new Error('ZIP 裡沒有圖片');
+      // 有設定檔就照它的順序（版本順序＋圖片順序），沒有的接在後面
+      if (proj) {
+        var order = {}, n = 0;
+        proj.groups.forEach(function (g) { (g.items || []).forEach(function (it) { if (it && it.path && order[it.path] === undefined) order[it.path] = n++; }); });
+        imgs.forEach(function (im, i) { im.o = order[im.path] !== undefined ? order[im.path] : (order[im.name] !== undefined ? order[im.name] : 100000 + i); });
+        imgs.sort(function (a, b) { return a.o - b.o; });
+      }
+      if (!confirm('把 ' + imgs.length + ' 張圖存進「' + cname + '」的立繪分類？' + (proj ? '（有讀到設定檔，會照它的順序）' : ''))) { msg.innerHTML = hint0; busy = false; return; }
+      var csrf = (document.querySelector('#bulkForm input[name=csrf]') || {}).value || (window.APP && APP.csrf) || '', ok = 0, fail = 0, dup = 0, err = '';
+      for (var j = 0; j < imgs.length; j++) {
+        msg.textContent = '上傳中 ' + (j + 1) + ' / ' + imgs.length + '（' + cname + '）…';
+        var data = await inflate(imgs[j].en);
+        var fd = new FormData(); fd.append('do', 'upload'); fd.append('kind', 'portrait'); fd.append('chars', cid); fd.append('csrf', csrf);
+        fd.append('file', new File([data], imgs[j].name, { type: MIME[imgs[j].ext] })); 
+        var r = await window.AdminKit.send(fd);
+        if (r && r.ok) { ok++; if (r.dup) dup++; } else { fail++; if (!err && r) err = r.msg || ''; }
+      }
+      var done = '完成：成功 ' + ok + ' 張' + (fail ? '，失敗 ' + fail + ' 張' : '') + (dup ? '，其中 ' + dup + ' 張和圖庫裡的圖重複' : '');
+      if (fail) { msg.textContent = done + '。第一個錯誤：' + (err || '（沒有訊息）') + '　（有失敗時不會自動重新整理，請看完訊息再按 F5）'; }
+      else { msg.textContent = done + '。重新整理中…'; setTimeout(function () { location.reload(); }, 1200); }
+    } catch (x) { msg.textContent = '失敗：' + (x && x.message ? x.message : x); }
+    busy = false;
   });
 })();
 </script>

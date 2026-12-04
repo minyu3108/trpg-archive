@@ -26,7 +26,15 @@ function image_ext_from_type($t) {
 }
 
 /** 把暫存檔存進 uploads/年月/ ，檔名隨機。回傳 ['path'=>相對路徑, 'err'=>錯誤訊息] */
-function store_image_file($tmp, $isUpload) {
+/** 存檔用的檔名：保留原本的圖片名稱（只留文字、數字與少數符號），後面加 6 碼隨機字尾避免重名 */
+function stored_base($orig) {
+    $n = u_filename((string)$orig);
+    $n = preg_replace('/[^\p{L}\p{N}_\-\(\)（）\s]+/u', '', $n);
+    $n = trim(preg_replace('/\s+/u', '_', $n), '_-. ');
+    if (function_exists('mb_substr')) $n = mb_substr($n, 0, 60);
+    return $n === '' ? '' : $n . '_';
+}
+function store_image_file($tmp, $isUpload, $orig = '') {
     $info = @getimagesize($tmp);
     if (!$info) return ['path' => null, 'err' => '這不是可辨識的圖片檔'];
     $ext = image_ext_from_type($info[2]);
@@ -35,7 +43,7 @@ function store_image_file($tmp, $isUpload) {
     $dir = ROOT . '/uploads/' . $sub;
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
     if (!is_dir($dir) || !is_writable($dir)) return ['path' => null, 'err' => 'uploads 資料夾無法寫入'];
-    $name = bin2hex(random_bytes(8)) . '.' . $ext;
+    $name = stored_base($orig) . bin2hex(random_bytes(3)) . '.' . $ext;
     $dest = $dir . '/' . $name;
     $ok = $isUpload ? move_uploaded_file($tmp, $dest) : (copy($tmp, $dest) && @unlink($tmp));
     if (!$ok) return ['path' => null, 'err' => '無法儲存檔案'];
@@ -132,8 +140,20 @@ function fetch_url_to_tmp($url, &$err) {
 
 function title_from_url($url) {
     $p = (string)parse_url($url, PHP_URL_PATH);
-    $n = pathinfo(urldecode(basename($p)), PATHINFO_FILENAME);
+    $n = u_filename(urldecode($p));
     return $n !== '' ? $n : '未命名';
+}
+
+/** 取檔名（UTF-8 安全）。PHP 內建的 basename()／pathinfo() 會依系統語系處理，Windows 上遇到中文檔名可能變亂碼 */
+function u_basename($p) {
+    $p = str_replace('\\', '/', (string)$p);
+    $i = strrpos($p, '/');
+    return $i === false ? $p : substr($p, $i + 1);
+}
+function u_filename($p) {
+    $b = u_basename($p);
+    $i = strrpos($b, '.');
+    return ($i === false || $i === 0) ? $b : substr($b, 0, $i);
 }
 
 /** 新增一筆圖片資料並貼上角色標籤，回傳新 id */
@@ -141,7 +161,7 @@ function add_image($rel, $thumb, $title, $kind, $source, array $chars, $orig = '
     if (!isset(KINDS[$kind])) $kind = 'art';
     $pdo = db();
     $pdo->prepare('INSERT INTO images (file, thumb, title, kind, source_url, orig_name) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([$rel, $thumb, mb_substr($title, 0, 200), $kind, mb_substr($source, 0, 500), mb_substr(basename(str_replace('\\', '/', (string)$orig)), 0, 255)]);
+        ->execute([$rel, $thumb, mb_substr($title, 0, 200), $kind, mb_substr($source, 0, 500), mb_substr(u_basename($orig), 0, 255)]);
     $id = (int)$pdo->lastInsertId();
     if ($chars) tag_images([$id], $chars, 'add');
     return $id;
@@ -157,10 +177,10 @@ function ingest_upload($f, $kind, array $chars, $title = '', $mtimeMs = 0) {
     if ($f['error'] !== UPLOAD_ERR_OK) return [null, '上傳失敗（錯誤碼 ' . (int)$f['error'] . '）'];
     last_ingest_dup(0);
     $same = find_dup_sha((string)@sha1_file($f['tmp_name']));   // 只是提醒：照常存進來，之後到「重複圖片」頁統一處理
-    $r = store_image_file($f['tmp_name'], true);
+    $r = store_image_file($f['tmp_name'], true, (string)$f['name']);
     if ($r['err']) return [null, $r['err']];
     $thumb = make_thumb($r['path']);
-    if ($title === '') $title = pathinfo((string)$f['name'], PATHINFO_FILENAME);
+    if ($title === '') $title = u_filename((string)$f['name']);
     $id = add_image($r['path'], $thumb, $title, $kind, '', $chars, (string)$f['name']);
     fingerprint_image(['id' => $id, 'file' => $r['path'], 'thumb' => $thumb]);
     record_image_date($id, ROOT . '/' . $r['path'], (string)$f['name'], '', (int)$mtimeMs);
@@ -186,10 +206,10 @@ function ingest_url($url, $download, $kind, array $chars, $title = '') {
     $tmp = fetch_url_to_tmp($url, $err);
     if (!$tmp) return [null, $err];
     $same = find_dup_sha((string)@sha1_file($tmp));
-    $r = store_image_file($tmp, false);
+    $r = store_image_file($tmp, false, title_from_url($url));
     if ($r['err']) { @unlink($tmp); return [null, $r['err'] === '這不是可辨識的圖片檔' ? '網址的內容不是圖片（可能是網頁或需要登入）' : $r['err']]; }
     $thumb = make_thumb($r['path']);
-    $id = add_image($r['path'], $thumb, $title, $kind, $url, $chars, urldecode(basename((string)parse_url($url, PHP_URL_PATH))));
+    $id = add_image($r['path'], $thumb, $title, $kind, $url, $chars, urldecode(u_basename((string)parse_url($url, PHP_URL_PATH))));
     fingerprint_image(['id' => $id, 'file' => $r['path'], 'thumb' => $thumb]);
     record_image_date($id, ROOT . '/' . $r['path'], $title, $url, 0);
     last_ingest_dup($same);
@@ -240,7 +260,7 @@ function auto_portrait($imageId, $kind, array $chars) {
 
 function delete_image_files($row) {
     foreach ([$row['file'], $row['thumb']] as $p) {
-        if ($p !== '' && preg_match('#^uploads/\d{6}/[0-9a-f]{16}(_t)?\.(jpg|png|gif|webp)$#', $p)) {
+        if ($p !== '' && preg_match('#^uploads/\d{6}/[^/\\\\:*?"<>|]+\.(jpg|png|gif|webp)$#u', $p)) {
             $abs = ROOT . '/' . $p;
             if (is_file($abs)) @unlink($abs);
         }

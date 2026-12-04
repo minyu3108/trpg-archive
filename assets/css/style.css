@@ -891,4 +891,5 @@ tr[data-bid].bsel td { background: var(--dropover); }
 @media (min-width: 1100px) { .imgs-layout.bulk-layout:not(.collapsed) > :not(.batchbar) { grid-column: 1; grid-row: 1; } }
 .bulk-layout .bb-msg { min-height: 1em; }
 .bulk-layout [data-bid] { cursor: pointer; }
-body.filedrop .acgrid.bulk { outline: 3px dashed var(--accent); outline-offset: 6px; }
+.accard.zipover { outline: 3px dashed var(--accent); outline-offset: 2px; background: var(--dropover); }
+.zipHint { margin: 4px 0 10px; font-size: .9rem; }

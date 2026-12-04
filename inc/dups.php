@@ -27,7 +27,7 @@ function find_dup_url($url) {
 }
 
 function is_local_rel($rel) {
-    return (bool)preg_match('#^uploads/\d{6}/[0-9a-f]{16}(_t)?\.(jpg|png|gif|webp)$#', (string)$rel);
+    return (bool)preg_match('#^uploads/\d{6}/[^/\\\\:*?"<>|]+\.(jpg|png|gif|webp)$#u', (string)$rel);
 }
 
 /** 64 位元差異雜湊，回傳 16 個十六進位字元；讀不到或沒有 GD 時回傳空字串 */
