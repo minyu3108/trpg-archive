@@ -77,10 +77,24 @@
     if (!t || t.nodeType !== 1) return false;
     return !t.closest('[data-bid], .batchbar, form, a, button, input, select, textarea, label, header, nav, .pager, .rubber, #lightbox, .modal, [role=dialog], audio, iframe');
   }
+  var cur = null;
+  function bandUpdate() {
+    if (!band || !cur) return;
+    var sx = window.pageXOffset, sy = window.pageYOffset;
+    var x1 = Math.min(bs.x, cur.x + sx), y1 = Math.min(bs.y, cur.y + sy), x2 = Math.max(bs.x, cur.x + sx), y2 = Math.max(bs.y, cur.y + sy);
+    band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+    sel = {};
+    base.forEach(function (k) { sel[k] = true; });
+    visible().forEach(function (it) {
+      var r = it.getBoundingClientRect();
+      if (!(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2)) sel[it.getAttribute('data-bid')] = true;
+    });
+    refresh();
+  }
   document.addEventListener('mousedown', function (e) {
     if (e.button !== 0 || !isBlank(e.target)) return;
     moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey;
-    bs = { x: e.clientX, y: e.clientY };
+    bs = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset }; cur = { x: e.clientX, y: e.clientY };
     base = mod ? Object.keys(sel) : [];
     band = el('div', 'rubber'); document.body.appendChild(band);
     document.body.classList.add('banding-page');
@@ -88,17 +102,11 @@
   });
   document.addEventListener('mousemove', function (e) {
     if (!band) return;
-    if (Math.abs(e.clientX - bs.x) + Math.abs(e.clientY - bs.y) > 4) moved = true;
-    var x1 = Math.min(bs.x, e.clientX), y1 = Math.min(bs.y, e.clientY), x2 = Math.max(bs.x, e.clientX), y2 = Math.max(bs.y, e.clientY);
-    band.style.cssText = 'left:' + x1 + 'px;top:' + y1 + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-    sel = {};
-    base.forEach(function (k) { sel[k] = true; });
-    visible().forEach(function (it) {
-      var r = it.getBoundingClientRect();
-      if (!(r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2)) sel[it.getAttribute('data-bid')] = true;
-    });
-    refresh();
+    cur = { x: e.clientX, y: e.clientY };
+    if (Math.abs(e.clientX + window.pageXOffset - bs.x) + Math.abs(e.clientY + window.pageYOffset - bs.y) > 4) moved = true;
+    bandUpdate();
   });
+  window.addEventListener('scroll', function () { if (band) { moved = true; bandUpdate(); } }, true);
   document.addEventListener('mouseup', function () {
     if (!band) return;
     band.remove(); band = null; document.body.classList.remove('banding-page');

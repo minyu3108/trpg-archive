@@ -298,6 +298,25 @@ function parse_char_filter() {
 }
 function char_filter_param($c) { return $c === 'none' ? 'none' : (is_array($c) ? implode(',', $c) : (string)$c); }
 
+/** 類型篩選：用逗號分隔的多個類型，只留有效的 */
+function kind_list($v) {
+    $out = [];
+    foreach (explode(',', (string)$v) as $k) { $k = trim($k); if (isset(KINDS[$k]) && !in_array($k, $out, true)) $out[] = $k; }
+    return $out;
+}
+function kind_norm($v) { return trim((string)$v) === 'none' ? 'none' : implode(',', kind_list($v)); }
+/** 類型的多選下拉（打勾）。送出時用一個隱藏欄位 kind=立繪,插圖 */
+function kind_select($sel, $scope = '') {   // $scope：'admin'／'front'＝顯示「設為頁面預設」按鈕，存到各自的設定
+    $none = $sel === 'none';
+    $ks = kind_list($sel);
+    $all = !$none && (!$ks || count($ks) === count(KINDS));   // 沒有篩選＝全部都打勾
+    $lab = $none ? '未選類型' : ($all ? '全部類型' : implode('、', array_map(function ($k) { return KINDS[$k]; }, $ks)));
+    $o = '<span class="kindsel" data-kindsel><details><summary>' . h($lab) . '</summary><div class="kindbox"><button type="button" class="link" data-kindall>' . ($all ? '取消全選' : '全選') . '</button>';
+    foreach (KINDS as $k => $label) $o .= '<label class="check"><input type="checkbox" value="' . h($k) . '"' . ($all || in_array($k, $ks, true) ? ' checked' : '') . '> ' . h($label) . '</label>';
+    $o .= '<button type="button" class="btn sm primary" data-kindgo>套用</button>' . ($scope !== '' ? '<button type="button" class="link" data-kinddef="' . h($scope) . '" title="以後打開這一頁，預設只顯示現在勾選的類型（前台、後台分開設定）">設為頁面預設</button><span class="dim" data-kindmsg></span>' : '') . '</div></details><input type="hidden" name="kind" value="' . h($none ? 'none' : ($all ? '' : implode(',', $ks))) . '"></span>';
+    return $o;
+}
+
 function image_query(array $f, $page, $per) {
     $where = []; $args = [];
     if (isset($f['c']) && $f['c'] === 'none') {
@@ -331,7 +350,9 @@ function image_query(array $f, $page, $per) {
     }
     if (($f['nsfw'] ?? '') === 'only') $where[] = 'i.nsfw = 1';
     elseif (($f['nsfw'] ?? '') === 'hide') $where[] = 'i.nsfw = 0';
-    if (!empty($f['kind']) && isset(KINDS[$f['kind']])) { $where[] = 'i.kind = ?'; $args[] = $f['kind']; }
+    $ks = kind_list($f['kind'] ?? '');
+    if (($f['kind'] ?? '') === 'none') $where[] = '0 = 1';   // 類型全部取消勾選：不顯示任何圖片
+    elseif ($ks) { $where[] = 'i.kind IN (' . implode(',', array_fill(0, count($ks), '?')) . ')'; foreach ($ks as $k) $args[] = $k; }
     if (isset($f['q']) && $f['q'] !== '') {
         $where[] = '(i.title LIKE ? OR i.note LIKE ?)';
         $like = '%' . addcslashes($f['q'], '%_\\') . '%';

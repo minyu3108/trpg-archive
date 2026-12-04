@@ -96,6 +96,9 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'kind_default':  // 後台圖片頁預設要顯示哪些類型（空白＝全部；none＝都不顯示）
+            set_setting(($_POST['scope'] ?? '') === 'front' ? 'front_kind_default' : 'admin_kind_default', kind_norm((string)($_POST['kind'] ?? '')));
+            json_out(['ok' => true]);
         case 'bulk_tag':      // 故事／BGM／影片的批次標籤：target = story|bgm|video、what = chars|sc、mode = add|remove|set
             $map = ['story' => ['story_characters', 'story_scenarios', 'story_id'], 'bgm' => ['bgm_characters', 'bgm_scenarios', 'bgm_id'], 'video' => ['video_characters', 'video_scenarios', 'video_id']];
             $tg = (string)($_POST['target'] ?? '');

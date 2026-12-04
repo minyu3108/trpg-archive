@@ -396,10 +396,23 @@
       if (t.closest('.cell, .batchbar, form, a, button, input, select, textarea, label, header, nav, .pager, .rubber, #lightbox, .modal, [role=dialog]')) return false;
       return true;
     }
+    var bandPos = null;
+    function bandUpdate() {
+      if (!band || !bandPos) return;
+      var sx = window.pageXOffset, sy = window.pageYOffset;
+      var x1 = Math.min(bandStart.x, bandPos.x + sx), y1 = Math.min(bandStart.y, bandPos.y + sy), x2 = Math.max(bandStart.x, bandPos.x + sx), y2 = Math.max(bandStart.y, bandPos.y + sy);
+      band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+      boxes().forEach(function (b) {
+        var r = b.closest('.cell').getBoundingClientRect();
+        b.checked = bandBase.indexOf(b) >= 0 || !(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2);
+      });
+      refresh();
+    }
     document.addEventListener('mousedown', function (e) {
       if (e.button !== 0 || !isBlank(e.target)) return;
       bandMoved = false; bandMod = e.ctrlKey || e.metaKey || e.shiftKey;
-      bandStart = { x: e.clientX, y: e.clientY };
+      bandStart = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset };   // 用整頁座標，捲動時起點才不會跑掉
+      bandPos = { x: e.clientX, y: e.clientY };
       bandBase = (e.ctrlKey || e.metaKey || e.shiftKey) ? boxes().filter(function (b) { return b.checked; }) : [];
       band = el('div', 'rubber'); document.body.appendChild(band);
       grid.classList.add('banding'); document.body.classList.add('banding-page');
@@ -407,15 +420,11 @@
     });
     document.addEventListener('mousemove', function (e) {
       if (!band) return;
-      if (Math.abs(e.clientX - bandStart.x) + Math.abs(e.clientY - bandStart.y) > 4) bandMoved = true;
-      var x1 = Math.min(bandStart.x, e.clientX), y1 = Math.min(bandStart.y, e.clientY), x2 = Math.max(bandStart.x, e.clientX), y2 = Math.max(bandStart.y, e.clientY);
-      band.style.cssText = 'left:' + x1 + 'px;top:' + y1 + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-      boxes().forEach(function (b) {
-        var r = b.closest('.cell').getBoundingClientRect();
-        b.checked = bandBase.indexOf(b) >= 0 || !(r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2);
-      });
-      refresh();
+      bandPos = { x: e.clientX, y: e.clientY };
+      if (Math.abs(e.clientX + window.pageXOffset - bandStart.x) + Math.abs(e.clientY + window.pageYOffset - bandStart.y) > 4) bandMoved = true;
+      bandUpdate();
     });
+    window.addEventListener('scroll', function () { if (band) { bandMoved = true; bandUpdate(); } }, true);
     document.addEventListener('mouseup', function () {
       if (!band) return;
       band.remove(); band = null; grid.classList.remove('banding'); document.body.classList.remove('banding-page');

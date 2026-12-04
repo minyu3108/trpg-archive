@@ -12,7 +12,7 @@ $f = [
     'sc' => (isset($_GET['sc']) && $_GET['sc'] === 'none') ? 'none' : (int)($_GET['sc'] ?? 0),
     'au' => (string)($_GET['au'] ?? ''),
     'nsfw' => in_array($_GET['nsfw'] ?? '', ['only', 'hide'], true) ? $_GET['nsfw'] : '',
-    'kind' => (string)($_GET['kind'] ?? ''),
+    'kind' => kind_norm(isset($_GET['kind']) ? $_GET['kind'] : setting('front_kind_default', '')),   // 網址沒指定類型時，用「設為頁面預設」存的前台預設
     'q' => trim((string)($_GET['q'] ?? '')),
 ];
 list($imgs, $total) = image_query($f, $page, $per);
@@ -20,6 +20,7 @@ $chars = db()->query('SELECT id, name, name_sub FROM characters ORDER BY sort_or
 $players = all_players();
 
 $query = array_filter(['g' => $group ? 'sc' : '', 'au' => $f['au'], 'nsfw' => $f['nsfw'], 'c' => char_filter_param($f['c']), 'cm' => (is_array($f['c']) && count($f['c']) > 1 && $f['cm'] === 'any') ? 'any' : '', 'pl' => $f['pl'], 'sc' => $f['sc'], 'kind' => $f['kind'], 'q' => $f['q']], function ($v) { return $v !== '' && $v !== 0; });
+if (isset($_GET['kind']) && $f['kind'] === '') $query['kind'] = '';   // 明確選了「全部類型」：翻頁時要保留
 
 page_head('圖庫', ['active' => 'gallery']);
 ?>
@@ -48,10 +49,7 @@ page_head('圖庫', ['active' => 'gallery']);
   <?= scenario_select($f['sc'], true) ?>
   <?= author_select($f['au'], true) ?>
   <?= nsfw_select($f['nsfw']) ?>
-  <select name="kind" data-autosubmit>
-    <option value="">全部類型</option>
-    <?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>" <?= $f['kind'] === $k ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
-  </select>
+  <?= kind_select($f['kind'], is_admin() ? 'front' : '') ?>
   <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
   <button class="btn">搜尋</button>
   <?php if ($query): ?><a class="btn ghost" href="<?= h(url('gallery.php')) ?>">清除篩選</a><?php endif; ?>

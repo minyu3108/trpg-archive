@@ -80,6 +80,7 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
       <span class="dim"><?= $c['pl'] ? h(pl_first($c['pl'])) : '未設 PL' ?>・立繪 <?= (int)$c['img_count'] ?> 張</span>
       <?php if (!$pic || !$hasSheet): ?><span class="acmiss"><?= !$pic ? '<em>缺立繪</em>' : '' ?><?= !$hasSheet ? '<em>缺角色卡</em>' : '' ?></span><?php endif; ?>
     </span>
+    <span class="acfront" role="link" tabindex="0" data-href="<?= h(url('admin/images.php?c=' . (int)$c['id'])) ?>" title="看這位角色的所有圖片（後台）">圖片 ↗</span>
   </a>
   <?php endforeach; ?>
 </div>
@@ -103,9 +104,14 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
   document.getElementById('bulkClose').onclick = function () { setBulk(false); };
   document.getElementById('selAllC').onclick = function () { vis().forEach(function (c) { box(c).checked = true; }); upd(); };
   document.getElementById('selNoneC').onclick = function () { cards.forEach(function (c) { box(c).checked = false; }); upd(); };
+  // 「圖片 ↗」：另開分頁，到後台圖片頁只看這位角色的圖
+  function openFront(e) { var f = e.target.closest ? e.target.closest('.acfront') : null; if (!f) return false; e.preventDefault(); e.stopPropagation(); window.open(f.getAttribute('data-href'), '_blank'); return true; }
+  grid.addEventListener('click', function (e) { openFront(e); }, true);
+  grid.addEventListener('keydown', function (e) { if (e.key === 'Enter') openFront(e); });
   // 點選（Shift 連選）
   grid.addEventListener('click', function (e) {
     if (!on()) return;
+    if (e.target.closest && e.target.closest('.acfront')) return;
     var card = e.target.closest('.accard'); if (!card) return;
     e.preventDefault();
     var b = box(card), val = e.target === b ? b.checked : !b.checked;
@@ -118,22 +124,31 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
   // 框選：空白處拖出方框；Ctrl／Shift 為加選；空白處單擊＝取消選取
   var band = null, bs = null, base = null, moved = false, mod = false;
   function blank(t) { return t && t.nodeType === 1 && !t.closest('.accard, .bulkbar, form, a, button, input, select, textarea, label, header, nav, .plbar, .head-row, .rubber'); }
+  var cur = null;
+  function bandUpdate() {
+    if (!band || !cur) return;
+    var sx = window.pageXOffset, sy = window.pageYOffset;
+    var x1 = Math.min(bs.x, cur.x + sx), y1 = Math.min(bs.y, cur.y + sy), x2 = Math.max(bs.x, cur.x + sx), y2 = Math.max(bs.y, cur.y + sy);
+    band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+    cards.forEach(function (c) { box(c).checked = base.indexOf(c) >= 0; });
+    vis().forEach(function (c) { var r = c.getBoundingClientRect(); if (!(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2)) box(c).checked = true; });
+    upd();
+  }
   document.addEventListener('mousedown', function (e) {
     if (!on() || e.button !== 0 || !blank(e.target)) return;
-    moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey; bs = { x: e.clientX, y: e.clientY };
+    moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey;
+    bs = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset }; cur = { x: e.clientX, y: e.clientY };
     base = mod ? cards.filter(function (c) { return box(c).checked; }) : [];
     band = document.createElement('div'); band.className = 'rubber'; document.body.appendChild(band);
     document.body.classList.add('banding-page'); e.preventDefault();
   });
   document.addEventListener('mousemove', function (e) {
     if (!band) return;
-    if (Math.abs(e.clientX - bs.x) + Math.abs(e.clientY - bs.y) > 4) moved = true;
-    var x1 = Math.min(bs.x, e.clientX), y1 = Math.min(bs.y, e.clientY), x2 = Math.max(bs.x, e.clientX), y2 = Math.max(bs.y, e.clientY);
-    band.style.cssText = 'left:' + x1 + 'px;top:' + y1 + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-    cards.forEach(function (c) { box(c).checked = base.indexOf(c) >= 0; });
-    vis().forEach(function (c) { var r = c.getBoundingClientRect(); if (!(r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2)) box(c).checked = true; });
-    upd();
+    cur = { x: e.clientX, y: e.clientY };
+    if (Math.abs(e.clientX + window.pageXOffset - bs.x) + Math.abs(e.clientY + window.pageYOffset - bs.y) > 4) moved = true;
+    bandUpdate();
   });
+  window.addEventListener('scroll', function () { if (band) { moved = true; bandUpdate(); } }, true);
   document.addEventListener('mouseup', function () {
     if (!band) return;
     band.remove(); band = null; document.body.classList.remove('banding-page');

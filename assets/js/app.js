@@ -324,6 +324,31 @@
     });
   })();
 
+  /* 類型多選：打勾後稍等一下（可以連續勾幾個）就送出篩選 */
+  [].forEach.call(document.querySelectorAll('[data-kindsel]'), function (w) {
+    var form = w.closest('form'), hid = w.querySelector('input[type=hidden]'), det = w.querySelector('details'), t = null;
+    var cbs = [].slice.call(w.querySelectorAll('input[type=checkbox]')), allBtn = w.querySelector('[data-kindall]');
+    function allOn() { return cbs.every(function (c) { return c.checked; }); }
+    function sync() { allBtn.textContent = allOn() ? '取消全選' : '全選'; }
+    function go() {
+      var v = cbs.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+      hid.value = v.length === cbs.length ? '' : (v.length ? v.join(',') : 'none');   // 全打勾＝不篩選；全取消＝不顯示
+      form.submit();
+    }
+    var dirty = false;   // 勾選過但還沒套用；選完按「套用」，或點清單外面收起時才送出，不會一邊勾一邊重新整理
+    w.addEventListener('change', function (e) { if (e.target.type !== 'checkbox') return; dirty = true; sync(); });
+    allBtn.onclick = function () { var on = !allOn(); cbs.forEach(function (c) { c.checked = on; }); dirty = true; sync(); };
+    w.querySelector('[data-kindgo]').onclick = function () { go(); };
+    var defBtn = w.querySelector('[data-kinddef]');
+    if (defBtn) defBtn.onclick = function () {   // admin.js 比 app.js 晚載入，要等按下去時才取 AdminKit
+      var v = cbs.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+      var val = v.length === cbs.length ? '' : (v.length ? v.join(',') : 'none'), m = w.querySelector('[data-kindmsg]');
+      if (!window.AdminKit) { m.textContent = '頁面還沒載入完，請重新整理'; return; }
+      m.textContent = '儲存中…';
+      window.AdminKit.post({ do: 'kind_default', kind: val, scope: defBtn.getAttribute('data-kinddef') }).then(function (r) { m.textContent = r && r.ok ? '已設為預設' : ((r && r.msg) || '失敗了'); }, function () { m.textContent = '失敗了'; });
+    };
+    document.addEventListener('click', function (e) { if (det.open && !w.contains(e.target)) { det.open = false; if (dirty) go(); } });
+  });
   [].forEach.call(document.querySelectorAll('[data-autosubmit]'), function (el) {
     el.addEventListener('change', function () { el.form.submit(); });
   });

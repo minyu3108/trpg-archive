@@ -11,12 +11,13 @@ $f = [
     'sc' => (isset($_GET['sc']) && $_GET['sc'] === 'none') ? 'none' : (int)($_GET['sc'] ?? 0),
     'au' => (string)($_GET['au'] ?? ''),
     'nsfw' => in_array($_GET['nsfw'] ?? '', ['only', 'hide'], true) ? $_GET['nsfw'] : '',
-    'kind' => (string)($_GET['kind'] ?? ''),
+    'kind' => kind_norm(isset($_GET['kind']) ? $_GET['kind'] : setting('admin_kind_default', '')),   // 網址沒指定類型時，用「設為預設」存的
     'q' => trim((string)($_GET['q'] ?? '')),
 ];
 list($imgs, $total) = image_query($f, $page, $per);
 $chars = db()->query('SELECT id, name, name_sub FROM characters ORDER BY sort_order, id')->fetchAll();
 $query = array_filter(['c' => char_filter_param($f['c']), 'cm' => (is_array($f['c']) && count($f['c']) > 1 && $f['cm'] === 'any') ? 'any' : '', 'sc' => $f['sc'], 'au' => $f['au'], 'nsfw' => $f['nsfw'], 'kind' => $f['kind'], 'q' => $f['q']], function ($v) { return $v !== '' && $v !== 0; });
+if (isset($_GET['kind']) && $f['kind'] === '') $query['kind'] = '';   // 明確選了「全部類型」：翻頁時要保留，不然會又套回預設
 
 page_head('圖片整理', ['admin' => true, 'active' => 'images']);
 ?>
@@ -34,10 +35,7 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
   <?= scenario_select($f['sc'], true) ?>
   <?= author_select($f['au'], true) ?>
   <?= nsfw_select($f['nsfw']) ?>
-  <select name="kind" data-autosubmit>
-    <option value="">全部類型</option>
-    <?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>" <?= $f['kind'] === $k ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
-  </select>
+  <?= kind_select($f['kind'], 'admin') ?>
   <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
   <label class="check" title="只影響縮圖；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label>
   <button class="btn">搜尋</button>
