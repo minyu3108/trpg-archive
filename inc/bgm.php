@@ -86,7 +86,7 @@ function bgm_query(array $f, $page = 1, $per = 200) {
 /** 一首 BGM 的列：小縮圖＋標題＋標籤＋播放／加入佇列。data-bgm 給播放器用 */
 function bgm_row_html($b, $admin, $onLyrics = false) {
     $data = h(json_encode(['id' => (int)$b['id'], 'yt' => $b['yt_id'], 'title' => $b['title']], JSON_UNESCAPED_UNICODE));
-    $o = '<div class="bgm-row" data-bgm="' . $data . '">'
+    $o = '<div class="bgm-row" data-bid="' . (int)$b['id'] . '" data-bgm="' . $data . '">'
        . '<button type="button" class="bgm-thumb" data-bgm-act="play" title="播放"><img src="' . h(youtube_thumb($b['yt_id'])) . '" alt="" loading="lazy"><span><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>'
        . '<div class="bgm-info"><b class="bgm-title">' . h($b['title']) . '</b><div class="smeta">';
     foreach ($b['sc'] as $x) $o .= '<a class="sc-tag" href="' . h(url('scenario.php?id=' . (int)$x['id'])) . '"># ' . h($x['name']) . '</a>';

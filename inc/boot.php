@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.6.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.7.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'other' => '其他'];
 
@@ -205,7 +205,7 @@ function import_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . '</div>';
+    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . $t('bgm', 'admin/import_bgm.php', '整批新增 BGM') . '</div>';
 }
 
 /** 匯出／回檔頁上方的切換 */

@@ -52,4 +52,5 @@ page_head('BGM', ['active' => 'bgm']);
   <?php foreach ($rows as $b) echo bgm_row_html($b, $admin); ?>
 </div>
 <?php endif; ?>
-<?php page_foot(); ?>
+<?php if ($admin): ?><script>window.BULK = { type: 'bgm', unit: '首' };</script><?php endif; ?>
+<?php page_foot($admin ? ['assets/js/bulktag.js'] : []); ?>

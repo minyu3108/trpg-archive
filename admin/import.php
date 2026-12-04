@@ -130,12 +130,13 @@ page_head('新增角色／故事', ['admin' => true, 'active' => 'import']);
   </form>
 <?php else: ?>
   <?php if ($step === 'preview'): ?><div class="flash err">沒有讀到任何內容，請確認格式。</div><?php foreach ($skipped as $sk): ?><div class="flash err">略過：<?= h($sk[0]) ?>　<?= h($sk[1]) ?></div><?php endforeach; endif; ?>
-  <p>一行一位：<b>名稱　角色卡網址　PL</b>。只貼網址也行，名稱和 PL 會從角色卡讀（角色卡要設成知道連結的人可檢視）。</p>
-  <pre class="eg">凌霄	https://docs.google.com/spreadsheets/d/…	小明
+  <p>把<b>角色卡連結</b>一行一個貼上就行，角色名稱和 PL 會自動從角色卡讀（角色卡要設成知道連結的人可檢視）。</p>
+  <pre class="eg">https://docs.google.com/spreadsheets/d/…
 https://docs.google.com/spreadsheets/d/…</pre>
+  <p class="dim">想自己指定名稱或 PL 時，也可以寫成「名稱　網址　PL」（用 Tab 或空格分開），例如：凌霄　https://docs.google.com/spreadsheets/d/…　小明</p>
   <form method="post" class="form wide">
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
-    <textarea name="text" rows="14" placeholder="貼在這裡…" required><?= h($text) ?></textarea>
+    <textarea name="text" rows="14" placeholder="把角色卡連結貼在這裡，一行一個…" required><?= h($text) ?></textarea>
     <p class="dim">同名角色不會重複建立，只會更新連結和 PL。</p>
     <div class="actions"><button class="btn primary" id="prevBtn">預覽</button> <span class="loading" id="prevMsg" hidden><span class="spin"></span>正在讀取角色卡，網址多的話要等一下…</span></div>
   </form>

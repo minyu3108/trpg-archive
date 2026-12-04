@@ -278,6 +278,10 @@
     });
   }
 
+  // 手機導覽列可以左右滑：把目前的分頁捲到看得到的位置
+  var navOn = document.querySelector('.top nav a.on');
+  if (navOn && navOn.parentNode && navOn.parentNode.scrollWidth > navOn.parentNode.clientWidth) navOn.parentNode.scrollLeft = Math.max(0, navOn.offsetLeft - 60);
+
   // 亮／暗模式：預設跟隨系統，按按鈕後記住自己的選擇
   var tb = document.getElementById('themeBtn');
   if (tb) tb.addEventListener('click', function () {

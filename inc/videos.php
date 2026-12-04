@@ -123,7 +123,7 @@ function video_query(array $f, $page = 1, $per = 60) {
 
 /** 影片卡片（縮圖，點了才載入播放器）。$admin 為 true 時多一個編輯連結 */
 function video_card_html($v, $admin) {
-    $o = '<article class="vcard"><div class="vthumb" data-yt="' . h($v['yt_id']) . '" role="button" tabindex="0" title="點一下播放">'
+    $o = '<article class="vcard" data-bid="' . (int)$v['id'] . '"><div class="vthumb" data-yt="' . h($v['yt_id']) . '" role="button" tabindex="0" title="點一下播放">'
        . '<img src="' . h(youtube_thumb($v['yt_id'])) . '" alt="' . h($v['title']) . '" loading="lazy"><span class="vplay">▶</span></div>'
        . '<div class="vbody"><h3><a href="' . h($v['url']) . '" target="_blank" rel="noopener noreferrer">' . h($v['title']) . ' ↗</a></h3><div class="smeta">'
        . '<span class="dim">' . h($v['shot_at'] ? $v['shot_at'] : substr((string)$v['created_at'], 0, 10)) . '</span>';

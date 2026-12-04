@@ -44,4 +44,5 @@ page_head('影片', ['active' => 'videos']);
 </div>
 <?= pager($total, $page, $per, $query) ?>
 <?php endif; ?>
-<?php page_foot(); ?>
+<?php if ($admin): ?><script>window.BULK = { type: 'video', unit: '部' };</script><?php endif; ?>
+<?php page_foot($admin ? ['assets/js/bulktag.js'] : []); ?>

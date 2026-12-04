@@ -96,6 +96,34 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'bulk_tag':      // 故事／BGM／影片的批次標籤：target = story|bgm|video、what = chars|sc、mode = add|remove|set
+            $map = ['story' => ['story_characters', 'story_scenarios', 'story_id'], 'bgm' => ['bgm_characters', 'bgm_scenarios', 'bgm_id'], 'video' => ['video_characters', 'video_scenarios', 'video_id']];
+            $tg = (string)($_POST['target'] ?? '');
+            if (!isset($map[$tg])) json_out(['ok' => false, 'msg' => '不支援的項目'], 400);
+            list($tc, $ts, $fk) = $map[$tg];
+            $in = ids($_POST['ids'] ?? []);
+            $mode = in_array($_POST['mode'] ?? '', ['add', 'remove', 'set'], true) ? $_POST['mode'] : 'add';
+            if (!$in) json_out(['ok' => false, 'msg' => '請先選取項目']);
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $inl = implode(',', $in);
+                if (($_POST['what'] ?? '') === 'sc') {
+                    $vals = $mode === 'remove'
+                        ? array_map('intval', $pdo->query('SELECT id FROM scenarios WHERE name IN (' . implode(',', array_map([$pdo, 'quote'], $sc ?: ['\0'])) . ')')->fetchAll(PDO::FETCH_COLUMN))
+                        : scenario_ids_for($sc);
+                    if ($mode === 'set') $pdo->exec("DELETE FROM `$ts` WHERE `$fk` IN ($inl)");
+                    if ($mode === 'remove') { if ($vals) $pdo->exec("DELETE FROM `$ts` WHERE `$fk` IN ($inl) AND scenario_id IN (" . implode(',', $vals) . ')'); }
+                    else foreach ($in as $i) foreach ($vals as $v) $pdo->exec("INSERT IGNORE INTO `$ts` (`$fk`, scenario_id) VALUES ($i, $v)");
+                    cleanup_scenarios();
+                } else {
+                    if ($mode === 'set') $pdo->exec("DELETE FROM `$tc` WHERE `$fk` IN ($inl)");
+                    if ($mode === 'remove') { if ($chars) $pdo->exec("DELETE FROM `$tc` WHERE `$fk` IN ($inl) AND character_id IN (" . implode(',', $chars) . ')'); }
+                    else foreach ($in as $i) foreach ($chars as $c) $pdo->exec("INSERT IGNORE INTO `$tc` (`$fk`, character_id) SELECT $i, id FROM characters WHERE id = $c");
+                }
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            json_out(['ok' => true, 'n' => count($in)]);
         case 'story_pick':    // 故事配圖：與目前標籤相關的圖片（all=1 則列出全部）
             $rows = story_image_candidates($chars, $sc, !empty($_POST['all']));
             json_out(['ok' => true, 'imgs' => array_map(function ($r) { return ['id' => (int)$r['id'], 'thumb' => img_url($r), 'title' => $r['title'], 'kind' => isset(KINDS[$r['kind']]) ? KINDS[$r['kind']] : '', 'nsfw' => (int)$r['nsfw']]; }, $rows)]);

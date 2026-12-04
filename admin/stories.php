@@ -48,10 +48,10 @@ page_head('故事管理', ['admin' => true, 'active' => 'stories']);
 <?php if (!$rows): ?>
   <p class="empty"><?= $query ? '沒有符合的故事。' : '還沒有故事。' ?></p>
 <?php else: ?>
-<table class="tbl">
+<table class="tbl" id="bulkRoot">
   <thead><tr><th>標題</th><th>角色</th><th>劇本／活動</th><th>日期</th><th>內容</th><th></th></tr></thead>
   <?php foreach ($rows as $s): ?>
-  <tr>
+  <tr data-bid="<?= (int)$s['id'] ?>">
     <td><a href="<?= h(url('admin/story.php?id=' . (int)$s['id'])) ?>"><b><?= h($s['title']) ?></b></a></td>
     <td><?php if ($s['chars']): ?><?= h(implode('、', array_map(function ($x) { return $x['name']; }, $s['chars']))) ?><?php else: ?><span class="bad">未標記</span><?php endif; ?></td>
     <td><?php if ($s['sc']): foreach ($s['sc'] as $x): ?><a class="sc-tag" href="<?= h(url('admin/stories.php?sc=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a> <?php endforeach; else: ?><span class="bad">未標記</span><?php endif; ?></td>
@@ -69,4 +69,6 @@ page_head('故事管理', ['admin' => true, 'active' => 'stories']);
 </table>
 <?= pager($total, $page, $per, $query) ?>
 <?php endif; ?>
-<?php page_foot(['assets/js/admin.js']); ?>
+<?= chars_for_js() ?>
+<script>window.BULK = { type: 'story', unit: '則' };</script>
+<?php page_foot(['assets/js/admin.js', 'assets/js/bulktag.js']); ?>
