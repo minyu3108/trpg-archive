@@ -319,6 +319,10 @@ function kind_select($sel, $scope = '') {   // $scope：'admin'／'front'＝顯�
 
 function image_query(array $f, $page, $per) {
     $where = []; $args = [];
+    if (!empty($f['ids'])) {
+        $in = array_values(array_filter(array_map('intval', explode(',', (string)$f['ids']))));
+        $where[] = $in ? 'i.id IN (' . implode(',', array_slice($in, 0, 2000)) . ')' : '0 = 1';
+    }
     if (isset($f['c']) && $f['c'] === 'none') {
         $where[] = 'NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id)';
     } elseif (!empty($f['c'])) {
@@ -414,7 +418,9 @@ function tile_html($im) {
         'sc' => isset($im['sc']) ? $im['sc'] : [],
         'author' => (string)$im['author'],
         'nsfw' => (int)$im['nsfw'],
+        'variant' => (string)($im['variant'] ?? ''),
     ];
-    return '<a class="tile' . ($im['nsfw'] ? ' nsfw' : '') . '" href="' . h(img_url($im, false)) . '" data-lb="' . h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
+    $var = (string)($im['variant'] ?? '');
+    return '<a class="tile' . ($im['nsfw'] ? ' nsfw' : '') . '" href="' . h(img_url($im, false)) . '"' . ($var !== '' ? ' data-var="' . h($var) . '"' : '') . ' data-lb="' . h(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
         . '<img src="' . h(img_url($im)) . '" alt="' . h($im['title']) . '" loading="lazy"></a>';
 }

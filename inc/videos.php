@@ -114,7 +114,7 @@ function video_query(array $f, $page = 1, $per = 60) {
     $st->execute($args);
     $total = (int)$st->fetchColumn();
     $off = max(0, ((int)$page - 1) * (int)$per);
-    $st = $pdo->prepare('SELECT v.* FROM videos v' . $w . ' ORDER BY COALESCE(v.shot_at, DATE(v.created_at)) DESC, v.sort_order, v.id DESC LIMIT ' . (int)$per . ' OFFSET ' . (int)$off);
+    $st = $pdo->prepare('SELECT v.* FROM videos v' . $w . ' ORDER BY COALESCE(v.shot_at, DATE(v.created_at)) DESC, v.sort_order, v.id ASC LIMIT ' . (int)$per . ' OFFSET ' . (int)$off);
     $st->execute($args);
     $rows = $st->fetchAll();
     attach_video_tags($rows);

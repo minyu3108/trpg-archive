@@ -20,9 +20,6 @@
     for (var i = 0; i < CHARS.length; i++) if (CHARS[i].id === id) return CHARS[i];
     return null;
   }
-  function splitPl(s) {
-    return s.split(/[,，、;；]+/).map(function (x) { return x.trim(); }).filter(Boolean);
-  }
   function labelled(text, node) {
     var l = el('label');
     l.appendChild(document.createTextNode(text));

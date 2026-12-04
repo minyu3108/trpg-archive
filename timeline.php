@@ -1,6 +1,5 @@
 <?php
 require_once __DIR__ . '/inc/boot.php';
-setcookie('scview', 'timeline', time() + 86400 * 365, '/');   // 記住檢視方式
 require __DIR__ . '/inc/images.php';
 
 $pdo = db();
@@ -41,6 +40,10 @@ foreach ($per as $sid => $list) {
         'chars' => array_values(array_filter(array_map(function ($id) use ($charName) { return $charName[$id] ?? null; }, $scChars[$scAll[$sid]['name']] ?? [])))];
 }
 usort($entries, function ($a, $b) { return $b['from'] <=> $a['from']; });
+// 封面小圖：有影片用影片縮圖，否則用一張圖片（優先非 NSFW）
+$vcov = []; $icov = [];
+foreach ($pdo->query("SELECT w.scenario_id AS sid, v.yt_id FROM video_scenarios w JOIN videos v ON v.id = w.video_id WHERE v.yt_id <> '' ORDER BY COALESCE(v.shot_at, v.created_at) DESC, v.id DESC") as $r) if (!isset($vcov[(int)$r['sid']])) $vcov[(int)$r['sid']] = $r['yt_id'];
+foreach ($pdo->query("SELECT x.scenario_id AS sid, im.nsfw, IF(im.thumb <> '', im.thumb, im.file) AS f FROM image_scenarios x JOIN images im ON im.id = x.image_id ORDER BY im.nsfw, im.id DESC") as $r) if (!isset($icov[(int)$r['sid']])) $icov[(int)$r['sid']] = [(int)$r['nsfw'], $r['f']];
 
 // 月份熱度：只算有可靠日期的內容
 $heat = [];
@@ -60,16 +63,17 @@ foreach (array_keys($heat) as $m) $years[(int)substr($m, 0, 4)] = true;
 foreach ($entries as $e) $years[(int)date('Y', $e['from'])] = true;
 krsort($years);
 
-page_head('跑團時間軸', ['active' => 'scenarios']);
+page_head('劇本／活動', ['active' => 'scenarios']);
 ?>
-<div class="head-row"><h1>劇本／活動 <small><?= count($entries) ?> 個<?= $fc ? '（' . h($chOpts[$fc]) . '）' : '有日期可排' ?></small></h1><div class="viewsw"><a href="<?= h(url('scenarios.php?v=list')) ?>">列表</a><span class="on">時間軸</span></div></div>
-<form class="filters sc-tools" method="get">
-  <select name="c" aria-label="角色篩選" onchange="this.form.submit()">
+<div class="head-row"><h1>劇本／活動 <small><?= count($entries) ?> 個<?= $fc ? '（' . h($chOpts[$fc]) . '）' : '' ?></small></h1></div>
+<form class="filters fbar" method="get" onsubmit="return false">
+  <input type="search" class="fq" id="tlQ" placeholder="搜尋劇本名稱或角色…" autocomplete="off">
+  <select name="c" aria-label="角色篩選" onchange="this.form.onsubmit=null;this.form.submit()">
     <option value="0">全部角色</option>
     <?php foreach ($chOpts as $cid => $cn): ?><option value="<?= $cid ?>"<?= $cid === $fc ? ' selected' : '' ?>><?= h($cn) ?></option><?php endforeach; ?>
   </select>
-  <noscript><button class="btn sm">篩選</button></noscript>
-  <?php if ($fc): ?><a class="btn ghost sm" href="<?= h(url('timeline.php')) ?>">清除篩選</a><?php endif; ?>
+  <span class="dim" id="tlCount"></span>
+  <?php if ($fc): ?><a class="fclear" href="<?= h(url('timeline.php')) ?>">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if ($admin && $pendingDates): ?>
@@ -101,16 +105,37 @@ page_head('跑團時間軸', ['active' => 'scenarios']);
   <h2 class="tl-m" id="m<?= h($m) ?>"><?= (int)date('Y', $e['from']) ?> 年 <?= (int)date('n', $e['from']) ?> 月</h2>
 <?php endif;
     $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']); ?>
-  <a class="tl-item" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>">
-    <b><?= h($e['name']) ?></b>
-    <span class="dim"><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?></span>
-    <span class="dim"><?= $e['ns'] ?> 則故事・<?= $e['nv'] ?> 部影片・<?= $e['n'] ?> 張圖片</span>
-    <?php if ($e['chars']): ?><span class="tl-ch"><?= h(implode('、', array_slice($e['chars'], 0, 6))) . (count($e['chars']) > 6 ? '…' : '') ?></span><?php endif; ?>
+  <a class="tl-item" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', $e['chars'])) ?>">
+    <?php $sid = (int)$e['id']; if (isset($vcov[$sid])): ?><span class="tl-cv vid"><img src="<?= h(youtube_thumb($vcov[$sid])) ?>" alt="" loading="lazy"><i>▶</i></span>
+    <?php elseif (isset($icov[$sid])): ?><span class="tl-cv<?= $icov[$sid][0] ? ' nsfw' : '' ?>"><img src="<?= h(asset($icov[$sid][1])) ?>" alt="" loading="lazy"></span>
+    <?php else: ?><span class="tl-cv empty">#</span><?php endif; ?>
+    <span class="tl-bd">
+      <b><?= h($e['name']) ?></b>
+      <span class="dim"><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?>・<?= $e['ns'] ?> 則故事・<?= $e['nv'] ?> 部影片・<?= $e['n'] ?> 張圖片</span>
+      <?php if ($e['chars']): ?><span class="tl-ch"><?= h(implode('、', array_slice($e['chars'], 0, 8))) . (count($e['chars']) > 8 ? '…' : '') ?></span><?php endif; ?>
+    </span>
   </a>
 <?php endforeach; ?>
 </div>
 <?php endif; ?>
 
+<script>
+(function () {
+  var q = document.getElementById('tlQ'), cnt = document.getElementById('tlCount'); if (!q) return;
+  var items = [].slice.call(document.querySelectorAll('.tl-item')), heads = [].slice.call(document.querySelectorAll('.tl-m'));
+  function apply() {
+    var kw = q.value.trim().toLowerCase(), shown = 0;
+    items.forEach(function (it) { var ok = !kw || it.getAttribute('data-text').toLowerCase().indexOf(kw) >= 0; it.hidden = !ok; if (ok) shown++; });
+    heads.forEach(function (h) {
+      var n = h.nextElementSibling, any = false;
+      while (n && !n.classList.contains('tl-m')) { if (n.classList.contains('tl-item') && !n.hidden) any = true; n = n.nextElementSibling; }
+      h.hidden = !any;
+    });
+    cnt.textContent = kw ? shown + ' / ' + items.length + ' 個' : '';
+  }
+  q.addEventListener('input', apply);
+})();
+</script>
 <?php if ($admin && $pendingDates): ?>
 <script>
 window.addEventListener('load', function () {

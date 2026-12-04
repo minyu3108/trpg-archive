@@ -66,56 +66,14 @@
     refresh();
   });
 
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '')) return;
-    sel = {}; refresh();
-  });
 
-  // 框選：在項目之間的空白處按住滑鼠拖出方框；按住 Ctrl 或 Shift 為加選；空白處單擊＝取消選取（同圖片頁）
-  var band = null, bs = null, base = null, moved = false, mod = false;
-  function isBlank(t) {
-    if (!t || t.nodeType !== 1) return false;
-    return !t.closest('[data-bid], .batchbar, form, a, button, input, select, textarea, label, header, nav, .pager, .rubber, #lightbox, .modal, [role=dialog], audio, iframe');
-  }
-  var cur = null;
-  function bandUpdate() {
-    if (!band || !cur) return;
-    var sx = window.pageXOffset, sy = window.pageYOffset;
-    var x1 = Math.min(bs.x, cur.x + sx), y1 = Math.min(bs.y, cur.y + sy), x2 = Math.max(bs.x, cur.x + sx), y2 = Math.max(bs.y, cur.y + sy);
-    band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-    sel = {};
-    base.forEach(function (k) { sel[k] = true; });
-    visible().forEach(function (it) {
-      var r = it.getBoundingClientRect();
-      if (!(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2)) sel[it.getAttribute('data-bid')] = true;
-    });
-    refresh();
-  }
-  document.addEventListener('mousedown', function (e) {
-    if (e.button !== 0 || !isBlank(e.target)) return;
-    moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey;
-    bs = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset }; cur = { x: e.clientX, y: e.clientY };
-    base = mod ? Object.keys(sel) : [];
-    band = el('div', 'rubber'); document.body.appendChild(band);
-    document.body.classList.add('banding-page');
-    e.preventDefault();
-  });
-  document.addEventListener('mousemove', function (e) {
-    if (!band) return;
-    cur = { x: e.clientX, y: e.clientY };
-    if (Math.abs(e.clientX + window.pageXOffset - bs.x) + Math.abs(e.clientY + window.pageYOffset - bs.y) > 4) moved = true;
-    bandUpdate();
-  });
-  window.addEventListener('scroll', function () { if (band) { moved = true; bandUpdate(); } }, true);
-  document.addEventListener('mouseup', function () {
-    if (!band) return;
-    band.remove(); band = null; document.body.classList.remove('banding-page');
-    if (!moved && !mod) { sel = {}; refresh(); }
-  });
-  document.addEventListener('keydown', function (e) {
-    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '') || (e.target && e.target.isContentEditable)) return;
-    e.preventDefault(); visible().forEach(function (it) { sel[it.getAttribute('data-bid')] = true; }); refresh();
+  // 框選、Ctrl+A、Esc：共用 bandSelect
+  K.bandSelect({
+    skip: '[data-bid], .batchbar',
+    items: visible,
+    get: function (it) { return !!sel[it.getAttribute('data-bid')]; },
+    set: function (it, v) { var k = it.getAttribute('data-bid'); if (v) sel[k] = true; else delete sel[k]; },
+    done: refresh
   });
 
   // 面板：選取資訊列

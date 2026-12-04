@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 22;
+const SCHEMA_VER = 23;
 
 function schema_sql() {
     return [
@@ -229,6 +229,8 @@ function run_schema(PDO $pdo) {
         $pdo->exec("UPDATE characters SET is_other = 1, sort_order = 999999 WHERE name = '其他' ORDER BY id LIMIT 1");   // 已經自己建過同名的，就直接沿用
         if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) $pdo->exec("INSERT INTO characters (name, sort_order, is_other) VALUES ('其他', 999999, 1)");
     }
+    // 版本 23：圖片的「版本」（立繪差分用，例如 制服、便服），角色頁可以切換
+    ensure_column($pdo, 'images', 'variant', "VARCHAR(60) NOT NULL DEFAULT ''");
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);

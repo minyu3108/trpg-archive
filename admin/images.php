@@ -11,12 +11,13 @@ $f = [
     'sc' => (isset($_GET['sc']) && $_GET['sc'] === 'none') ? 'none' : (int)($_GET['sc'] ?? 0),
     'au' => (string)($_GET['au'] ?? ''),
     'nsfw' => in_array($_GET['nsfw'] ?? '', ['only', 'hide'], true) ? $_GET['nsfw'] : '',
-    'kind' => kind_norm(isset($_GET['kind']) ? $_GET['kind'] : setting('admin_kind_default', '')),   // 網址沒指定類型時，用「設為預設」存的
+    'kind' => kind_norm(isset($_GET['kind']) || isset($_GET['ids']) ? ($_GET['kind'] ?? '') : setting('admin_kind_default', '')),   // 網址沒指定類型時，用「設為預設」存的
     'q' => trim((string)($_GET['q'] ?? '')),
+    'ids' => preg_replace('/[^0-9,]/', '', (string)($_GET['ids'] ?? '')),   // 只看指定的圖片（新增圖片頁「看這批」）
 ];
 list($imgs, $total) = image_query($f, $page, $per);
 $chars = db()->query('SELECT id, name, name_sub FROM characters ORDER BY sort_order, id')->fetchAll();
-$query = array_filter(['c' => char_filter_param($f['c']), 'cm' => (is_array($f['c']) && count($f['c']) > 1 && $f['cm'] === 'any') ? 'any' : '', 'sc' => $f['sc'], 'au' => $f['au'], 'nsfw' => $f['nsfw'], 'kind' => $f['kind'], 'q' => $f['q']], function ($v) { return $v !== '' && $v !== 0; });
+$query = array_filter(['c' => char_filter_param($f['c']), 'cm' => (is_array($f['c']) && count($f['c']) > 1 && $f['cm'] === 'any') ? 'any' : '', 'sc' => $f['sc'], 'au' => $f['au'], 'nsfw' => $f['nsfw'], 'kind' => $f['kind'], 'q' => $f['q'], 'ids' => $f['ids']], function ($v) { return $v !== '' && $v !== 0; });
 if (isset($_GET['kind']) && $f['kind'] === '') $query['kind'] = '';   // 明確選了「全部類型」：翻頁時要保留，不然會又套回預設
 
 page_head('圖片整理', ['admin' => true, 'active' => 'images']);
@@ -26,7 +27,8 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
   <a class="btn primary" href="<?= h(url('admin/add.php')) ?>">新增圖片</a>
 </div>
 
-<form class="filters" method="get">
+<form class="filters fbar" method="get">
+  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
   <select name="c" data-multi data-selected="<?= h($f['c'] === 'none' ? 'none' : implode(',', $f['c'])) ?>" data-mode="<?= h($f['cm']) ?>">
     <option value="">全部角色</option>
     <option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option>
@@ -36,10 +38,9 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
   <?= author_select($f['au'], true) ?>
   <?= nsfw_select($f['nsfw']) ?>
   <?= kind_select($f['kind'], 'admin') ?>
-  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
   <label class="check" title="只影響縮圖；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label>
-  <button class="btn">搜尋</button>
-  <?php if ($query): ?><a class="btn ghost" href="<?= h(url('admin/images.php')) ?>">清除</a><?php endif; ?>
+  <button class="sr-only" tabindex="-1">搜尋</button>
+  <?php if ($query): ?><a class="fclear" href="<?= h(url('admin/images.php')) ?>">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if (!$imgs): ?>

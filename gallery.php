@@ -26,33 +26,42 @@ page_head('圖庫', ['active' => 'gallery']);
 ?>
 <div class="head-row"><h1>圖庫 <small><?= (int)$total ?> 張</small></h1>
   <div class="actions">
-    <label class="check gsw" title="只影響縮圖，點開大圖是清楚的；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label>
-    <label class="check gsw" title="勾選後，滑鼠移上去也不會自動變清楚"><input type="checkbox" data-nsfw-nohover> 滑過不顯示</label>
-    <label class="check gsw"><input type="checkbox" id="groupSc" <?= $group ? 'checked' : '' ?>> 依劇本／活動分組</label>
+    <?php if (is_admin()): $aq = $query; unset($aq['g']); if (!isset($aq['kind'])) $aq['kind'] = $f['kind']; ?>
+    <a class="btn sm ghost" href="<?= h(url('admin/images.php') . '?' . http_build_query($aq)) ?>" title="用同樣的篩選條件打開後台圖片整理頁">在後台開啟</a>
+    <?php endif; ?>
     <span class="viewsw" id="gview" role="group" aria-label="檢視方式">
       <button type="button" data-view="" class="on" title="瀑布流（保留原比例）">瀑布流</button><button type="button" data-view="square" title="方格（統一裁成正方形）">方格</button><button type="button" data-view="big" title="大圖">大圖</button><button type="button" data-view="mini" title="緊密小圖">小圖</button>
     </span>
+    <details class="dropmenu dispmenu">
+      <summary class="btn sm">⚙ 顯示</summary>
+      <div class="menu">
+        <label class="check" title="只影響縮圖，點開大圖是清楚的；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW 縮圖</label>
+        <label class="check" title="勾選後，滑鼠移上去也不會自動變清楚"><input type="checkbox" data-nsfw-nohover> 滑過時不顯示</label>
+        <label class="check"><input type="checkbox" id="groupSc" <?= $group ? 'checked' : '' ?>> 依劇本／活動分組</label>
+      </div>
+    </details>
   </div>
 </div>
-<form class="filters" method="get">
+<form class="filters fbar" method="get">
+  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
   <select name="c" data-multi data-selected="<?= h($f['c'] === 'none' ? 'none' : implode(',', $f['c'])) ?>" data-mode="<?= h($f['cm']) ?>">
     <option value="">全部角色</option>
     <option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option>
     <?php foreach ($chars as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (is_array($f['c']) && in_array((int)$c['id'], $f['c'], true)) ? 'selected' : '' ?> data-sub="<?= h($c['name_sub']) ?>"><?= h($c['name']) ?></option><?php endforeach; ?>
   </select>
+  <?= scenario_select($f['sc'], true) ?>
   <?php if ($players): ?>
   <select name="pl" data-autosubmit>
-    <option value="">全部 PL</option>
-    <?php foreach ($players as $p): ?><option value="<?= (int)$p['id'] ?>" <?= $f['pl'] === (int)$p['id'] ? 'selected' : '' ?>><?= h($p['name']) ?></option><?php endforeach; ?>
+<option value="">全部 PL</option>
+<?php foreach ($players as $p): ?><option value="<?= (int)$p['id'] ?>" <?= $f['pl'] === (int)$p['id'] ? 'selected' : '' ?>><?= h($p['name']) ?></option><?php endforeach; ?>
   </select>
   <?php endif; ?>
-  <?= scenario_select($f['sc'], true) ?>
   <?= author_select($f['au'], true) ?>
   <?= nsfw_select($f['nsfw']) ?>
   <?= kind_select($f['kind'], is_admin() ? 'front' : '') ?>
-  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
-  <button class="btn">搜尋</button>
-  <?php if ($query): ?><a class="btn ghost" href="<?= h(url('gallery.php')) ?>">清除篩選</a><?php endif; ?>
+  <button class="sr-only" tabindex="-1">搜尋</button>
+  <?php $hasF = $query; unset($hasF['g']); if (!isset($_GET['kind'])) unset($hasF['kind']);   // 「顯示」的分組和頁面預設類型不算篩選 ?>
+  <?php if ($hasF): ?><a class="fclear" href="<?= h(url('gallery.php')) ?>">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if (!$imgs): ?>

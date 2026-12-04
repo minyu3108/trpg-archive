@@ -25,6 +25,7 @@ try {
             $det = [];
             if (!empty($_POST['detect'])) { list($dIds, $det) = detect_characters((string)($_FILES['file']['name'] ?? '')); $chars = array_values(array_unique(array_merge($chars, $dIds))); }
             list($id, $err) = ingest_upload($_FILES['file'] ?? [], $kind, $chars, '', (int)($_POST['mtime'] ?? 0));
+            if ($id && isset($_POST['variant']) && trim((string)$_POST['variant']) !== '') db()->prepare('UPDATE images SET variant = ? WHERE id = ?')->execute([mb_substr(trim((string)$_POST['variant']), 0, 60), $id]);   // 立繪差分的版本
             if ($id) { auto_portrait($id, $kind, $chars); if ($sc) tag_scenarios([$id], $sc, 'add'); if ($nsfwIn || $authorIn !== '') set_image_meta([$id], $nsfwIn ? 1 : null, $authorIn !== '' ? $authorIn : null); }
             json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $id, 'det' => $det, 'dup' => last_ingest_dup()]);
         case 'add_url':

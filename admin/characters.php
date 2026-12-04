@@ -36,15 +36,15 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
 <div class="head-row">
   <h1>角色 <small><?= count($rows) ?> 位</small></h1>
   <div class="actions">
-    <input id="q" class="search" type="search" placeholder="搜尋角色或 PL…" autocomplete="off">
     <button type="button" class="btn ghost" id="bulkToggle">批次選取</button>
-    <a class="btn" href="<?= h(url('admin/import.php')) ?>">整批新增</a>
+    <a class="btn" href="<?= h(url('admin/import.php')) ?>">整批匯入</a>
     <a class="btn primary" href="<?= h(url('admin/character.php')) ?>">＋ 新增角色</a>
   </div>
 </div>
 <?php if (!$rows): ?>
   <p class="empty">還沒有角色。<a href="<?= h(url('admin/import.php')) ?>">整批新增</a>或<a href="<?= h(url('admin/character.php')) ?>">新增一位</a>。</p>
 <?php else: ?>
+<div class="filters fbar"><input id="q" class="search fq" type="search" placeholder="搜尋角色或 PL…" autocomplete="off"></div>
 <?php if ($players): ?>
 <div class="plbar" id="plbar">
   <span class="dim">PL</span>
@@ -59,13 +59,13 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
     <span>已選 <b id="selCount">0</b> 位</span>
     <button type="button" class="btn ghost sm" id="selAllC">全選</button>
     <button type="button" class="btn ghost sm" id="selNoneC">取消選取</button>
-    <input name="pl" list="plList" maxlength="100" placeholder="PL 名稱（留空 = 清除）" autocomplete="off">
+    <span class="dim">設定 PL</span><input name="pl" list="plList" maxlength="100" placeholder="PL 名稱（留空＝清除）" autocomplete="off">
     <datalist id="plList"><?php foreach ($players as $p): ?><option value="<?= h($p['name']) ?>"><?php endforeach; ?></datalist>
     <button class="btn primary sm">套用</button>
     <button type="button" class="btn ghost sm" id="bulkClose">完成</button>
   </div>
 </form>
-<p class="dim zipHint" id="zipMsg">把「立繪差分命名器」匯出的 ZIP，拖到角色的卡片上，差分會依圖片名稱存進該角色的「立繪」分類（ZIP 內有 sprite-namer.json 會依它的順序）。　<a href="https://minyu3108.github.io/sprite-namer/" target="_blank" rel="noopener noreferrer">工具連結 ↗</a></p>
+<p class="dim zipHint" id="zipMsg">把差分 ZIP 拖到角色卡上，就會存成該角色的立繪。　<a href="https://minyu3108.github.io/sprite-namer/" target="_blank" rel="noopener noreferrer">立繪差分命名器 ↗</a></p>
 <div class="acgrid" id="rows">
   <?php foreach ($rows as $c):
       $pic = $c['p_file'] ? asset($c['p_thumb'] ?: $c['p_file']) : '';
@@ -90,7 +90,7 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
 (function () {
   var grid = document.getElementById('rows'); if (!grid) return;
   var cards = [].slice.call(grid.querySelectorAll('.accard'));
-  var bar = document.getElementById('bulkbar'), cnt = document.getElementById('selCount'), msg = document.getElementById('dropMsg');
+  var bar = document.getElementById('bulkbar'), cnt = document.getElementById('selCount');
   var last = null, shiftDown = false;
   document.addEventListener('keydown', function (e) { if (e.key === 'Shift') shiftDown = true; });
   document.addEventListener('keyup', function (e) { if (e.key === 'Shift') shiftDown = false; });
@@ -121,44 +121,14 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
     } else b.checked = val;
     last = card; upd();
   });
-  // 框選：空白處拖出方框；Ctrl／Shift 為加選；空白處單擊＝取消選取
-  var band = null, bs = null, base = null, moved = false, mod = false;
-  function blank(t) { return t && t.nodeType === 1 && !t.closest('.accard, .bulkbar, form, a, button, input, select, textarea, label, header, nav, .plbar, .head-row, .rubber'); }
-  var cur = null;
-  function bandUpdate() {
-    if (!band || !cur) return;
-    var sx = window.pageXOffset, sy = window.pageYOffset;
-    var x1 = Math.min(bs.x, cur.x + sx), y1 = Math.min(bs.y, cur.y + sy), x2 = Math.max(bs.x, cur.x + sx), y2 = Math.max(bs.y, cur.y + sy);
-    band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-    cards.forEach(function (c) { box(c).checked = base.indexOf(c) >= 0; });
-    vis().forEach(function (c) { var r = c.getBoundingClientRect(); if (!(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2)) box(c).checked = true; });
-    upd();
-  }
-  document.addEventListener('mousedown', function (e) {
-    if (!on() || e.button !== 0 || !blank(e.target)) return;
-    moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey;
-    bs = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset }; cur = { x: e.clientX, y: e.clientY };
-    base = mod ? cards.filter(function (c) { return box(c).checked; }) : [];
-    band = document.createElement('div'); band.className = 'rubber'; document.body.appendChild(band);
-    document.body.classList.add('banding-page'); e.preventDefault();
-  });
-  document.addEventListener('mousemove', function (e) {
-    if (!band) return;
-    cur = { x: e.clientX, y: e.clientY };
-    if (Math.abs(e.clientX + window.pageXOffset - bs.x) + Math.abs(e.clientY + window.pageYOffset - bs.y) > 4) moved = true;
-    bandUpdate();
-  });
-  window.addEventListener('scroll', function () { if (band) { moved = true; bandUpdate(); } }, true);
-  document.addEventListener('mouseup', function () {
-    if (!band) return;
-    band.remove(); band = null; document.body.classList.remove('banding-page');
-    if (!moved && !mod) { cards.forEach(function (c) { box(c).checked = false; }); upd(); }
-  });
-  document.addEventListener('keydown', function (e) {
-    if (!on()) return;
-    var t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); vis().forEach(function (c) { box(c).checked = true; }); upd(); }
-    else if (e.key === 'Escape') { cards.forEach(function (c) { box(c).checked = false; }); upd(); }
+  // 框選、Ctrl+A、Esc：共用 bandSelect（admin.js 在頁面最後才載入，所以等頁面讀完再接上）
+  document.addEventListener('DOMContentLoaded', function () {
+    window.AdminKit.bandSelect({
+      skip: '.accard, .bulkbar', enabled: on, items: vis,
+      get: function (c) { return box(c).checked; },
+      set: function (c, v) { box(c).checked = v; },
+      done: upd
+    });
   });
   // 拖「立繪差分命名器」匯出的 ZIP 到角色頭像上：差分依圖片名稱存進該角色的「立繪」分類
   var msg = document.getElementById('zipMsg'), busy = false, hint0 = msg.innerHTML, dropCard = null;
@@ -216,19 +186,39 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
         else if (MIME[ext]) imgs.push({ en: en, name: bn(en.name), ext: ext, path: en.name });
       }
       if (!imgs.length) throw new Error('ZIP 裡沒有圖片');
-      // 有設定檔就照它的順序（版本順序＋圖片順序），沒有的接在後面
+      // 有設定檔就照它的順序（版本順序＋圖片順序），沒有的接在後面。
+      // 版本：設定檔裡每一組就是一個版本，名稱用該組的「版本」欄；有多組但沒填版本名時存成 @1、@2（畫面上不顯示名稱）。
+      // 沒有設定檔時，ZIP 裡的子資料夾（匯出全部版本時勾「每個版本一個資料夾」）當成版本。
       if (proj) {
-        var order = {}, n = 0;
-        proj.groups.forEach(function (g) { (g.items || []).forEach(function (it) { if (it && it.path && order[it.path] === undefined) order[it.path] = n++; }); });
-        imgs.forEach(function (im, i) { im.o = order[im.path] !== undefined ? order[im.path] : (order[im.name] !== undefined ? order[im.name] : 100000 + i); });
+        var order = {}, vmap = {}, n = 0, multi = proj.groups.length > 1;
+        proj.groups.forEach(function (g, gi) {
+          var vn = String(g.variant || '').trim() || (multi ? '@' + (gi + 1) : '');   // 沒有名稱的版本：只用來分組，畫面上不顯示文字
+          (g.items || []).forEach(function (it) {
+            if (!it || !it.path) return;
+            if (order[it.path] === undefined) { order[it.path] = n++; vmap[it.path] = vn; }
+            var b = bn(it.path); if (vmap[b] === undefined) vmap[b] = vn;
+          });
+        });
+        imgs.forEach(function (im, i) {
+          im.o = order[im.path] !== undefined ? order[im.path] : (order[im.name] !== undefined ? order[im.name] : 100000 + i);
+          im.v = vmap[im.path] !== undefined ? vmap[im.path] : (vmap[im.name] || '');
+        });
         imgs.sort(function (a, b) { return a.o - b.o; });
       }
-      if (!confirm('把 ' + imgs.length + ' 張圖存進「' + cname + '」的立繪分類？' + (proj ? '（有讀到設定檔，會照它的順序）' : ''))) { msg.innerHTML = hint0; busy = false; return; }
+      imgs.forEach(function (im) {
+        if (im.v === undefined || im.v === '') { var p = im.path.split('/'); im.v = p.length > 1 && p[p.length - 2] !== 'crop' ? p[p.length - 2] : ''; }
+        im.v = String(im.v || '').slice(0, 60);
+      });
+      // 「同時輸出裁切版與原圖」時 crop/ 資料夾是重複的圖，只取原圖
+      if (imgs.some(function (im) { return !/(^|\/)crop\//.test(im.path); })) imgs = imgs.filter(function (im) { return !/(^|\/)crop\//.test(im.path); });
+      var vers = [];
+      imgs.forEach(function (im) { if (im.v && vers.indexOf(im.v) < 0) vers.push(im.v); });
+      if (!confirm('把 ' + imgs.length + ' 張圖存進「' + cname + '」的立繪分類？' + (vers.length ? '\n版本：' + vers.map(function (v) { return /^@\d+$/.test(v) ? '（沒有名稱）' : v; }).join('、') : '') + (proj ? '\n（有讀到設定檔，會照它的順序）' : ''))) { msg.innerHTML = hint0; busy = false; return; }
       var csrf = (document.querySelector('#bulkForm input[name=csrf]') || {}).value || (window.APP && APP.csrf) || '', ok = 0, fail = 0, dup = 0, err = '';
       for (var j = 0; j < imgs.length; j++) {
         msg.textContent = '上傳中 ' + (j + 1) + ' / ' + imgs.length + '（' + cname + '）…';
         var data = await inflate(imgs[j].en);
-        var fd = new FormData(); fd.append('do', 'upload'); fd.append('kind', 'portrait'); fd.append('chars', cid); fd.append('csrf', csrf);
+        var fd = new FormData(); fd.append('do', 'upload'); fd.append('kind', 'portrait'); fd.append('chars', cid); fd.append('csrf', csrf); if (imgs[j].v) fd.append('variant', imgs[j].v);
         fd.append('file', new File([data], imgs[j].name, { type: MIME[imgs[j].ext] })); 
         var r = await window.AdminKit.send(fd);
         if (r && r.ok) { ok++; if (r.dup) dup++; } else { fail++; if (!err && r) err = r.msg || ''; }

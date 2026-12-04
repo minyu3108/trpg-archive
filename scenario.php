@@ -9,7 +9,7 @@ $sc = $st->fetch();
 if (!$sc) {
     http_response_code(404);
     page_head('找不到劇本／活動', ['active' => 'scenarios']);
-    echo '<p class="empty">找不到這個劇本／活動。<a href="' . h(url('scenarios.php')) . '">回到劇本／活動列表</a></p>';
+    echo '<p class="empty">找不到這個劇本／活動。<a href="' . h(url('timeline.php')) . '">回到劇本／活動列表</a></p>';
     page_foot();
     exit;
 }
@@ -40,7 +40,7 @@ $admin = is_admin();
 
 page_head($sc['name'], ['active' => 'scenarios']);
 ?>
-<p class="crumb"><a href="<?= h(url('scenarios.php')) ?>">‹ 全部劇本／活動</a></p>
+<p class="crumb"><a href="<?= h(url('timeline.php')) ?>">‹ 全部劇本／活動</a></p>
 <div class="head-row">
   <h1># <?= h($sc['name']) ?> <small><?= count($stories) ?> 則故事・<?= count($videos) ?> 部影片・<?= (int)$nImg ?> 張圖片</small></h1>
   <div class="actions"><label class="check gsw" title="只影響縮圖，點開大圖是清楚的"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label> <label class="check gsw" title="勾選後，滑鼠移上去也不會自動變清楚"><input type="checkbox" data-nsfw-nohover> 滑過不顯示</label></div>

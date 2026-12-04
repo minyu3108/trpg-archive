@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.9.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.10.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'other' => '其他'];
 
@@ -102,6 +102,17 @@ function setting($k, $d = '') {
     $r = $st->fetchColumn();
     return $r === false ? $d : $r;
 }
+/** 列表依年月分組時的標題：$ymd 為 Y-m-d；同一頁同一個月只印一次。$count 是這個月在本頁有幾筆 */
+function month_head($ymd, $count, $unit) {
+    $t = strtotime((string)$ymd);
+    $label = $t ? date('Y', $t) . ' 年 ' . (int)date('n', $t) . ' 月' : '沒有日期';
+    return '<h3 class="mhead">' . h($label) . ' <small>' . (int)$count . ' ' . h($unit) . '</small></h3>';
+}
+function month_counts(array $rows, callable $dateOf) {
+    $n = [];
+    foreach ($rows as $r) { $k = substr((string)$dateOf($r), 0, 7); $n[$k] = ($n[$k] ?? 0) + 1; }
+    return $n;
+}
 function set_setting($k, $v) {
     db()->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute([$k, $v]);
 }
@@ -138,15 +149,16 @@ function page_head($title, $opt = []) {
         $sep = '<span class="sep"></span>';
         echo $nav('dash', 'admin/', '總覽') . $sep
             . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $sep
-            . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋新增角色／故事') . $sep
-            . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('export', 'admin/export.php', '匯出／回檔') . $nav('links', 'admin/links.php', '常用網站')
-            . '<span class="sep"></span><a href="' . h(url('')) . '">回前台</a>'
+            . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋整批匯入') . $sep
+            . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('export', 'admin/export.php', '匯出／回檔') . $nav('links', 'admin/links.php', '常用網站');
+        $right = '<a href="' . h(url('')) . '">回前台</a>'
             . '<a href="' . h(url('login.php')) . '?out=1&amp;t=' . h(csrf_token()) . '">登出</a>';
     } else {
-        echo $nav('home', '', '角色') . $nav('gallery', 'gallery.php', '圖庫') . $nav('stories', 'stories.php', '故事') . $nav('videos', 'videos.php', '影片') . $nav('bgm', 'bgm.php', 'BGM') . $nav('scenarios', 'scenarios.php', '劇本／活動') . $nav('links', 'links.php', '常用網站');
-        echo is_admin() ? '<span class="sep"></span><a href="' . h(url('admin/')) . '">後台</a>' : '<span class="sep"></span><a href="' . h(url('login.php')) . '">登入</a>';
+        echo $nav('home', '', '角色') . $nav('gallery', 'gallery.php', '圖庫') . $nav('stories', 'stories.php', '故事') . $nav('videos', 'videos.php', '影片') . $nav('bgm', 'bgm.php', 'BGM') . $nav('scenarios', 'timeline.php', '劇本／活動') . $nav('links', 'links.php', '常用網站');
+        $right = is_admin() ? '<a href="' . h(url('admin/')) . '">後台</a>' : '<a href="' . h(url('login.php')) . '">登入</a>';
     }
-    echo '</nav><button type="button" class="themebtn" id="themeBtn" title="切換亮／暗模式" aria-label="切換亮／暗模式">◐</button></div></header><main class="wrap">' . flash_html();
+    // 右側固定區：回前台／登出（前台是 後台／登入）和亮暗切換，不會被擠到第二行
+    echo '</nav><nav class="navr">' . $right . '<button type="button" class="themebtn" id="themeBtn" title="切換亮／暗模式" aria-label="切換亮／暗模式">◐</button></nav></div></header><main class="wrap">' . flash_html();
 }
 /** NSFW 篩選條件（目前不隱藏任何圖片，NSFW 只靠縮圖模糊）。$alias 是 images 資料表的別名 */
 function nsfw_cond($alias) {
@@ -200,7 +212,7 @@ function pager($total, $page, $per, $query = []) {
     return $o . '</nav>';
 }
 
-/** 新增角色／故事頁上方的切換 */
+/** 整批匯入頁上方的切換 */
 function import_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';

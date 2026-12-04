@@ -168,7 +168,57 @@
   }
   [].forEach.call(document.querySelectorAll('.picker'), initPicker);
   refreshBoost();
-  window.AdminKit = { el: el, post: post, send: send, initPicker: initPicker, refreshBoost: refreshBoost };   // 供 quick.js 使用
+
+  /* ---- 共用：框選（圖片頁、角色頁、故事／BGM／影片列表都用這一份） ----
+     在空白處按住滑鼠拖出方框選取；按住 Ctrl 或 Shift 為加選；空白處單擊＝取消選取；
+     捲動時起點記在整頁座標上，先框到的不會掉。另有 Ctrl+A 全選、Esc 取消。
+     o.items()：目前看得到的項目；o.get(項目)／o.set(項目, 是否選取)；o.done()：選取改變後更新畫面；
+     o.skip：項目本身與面板的選擇器（不算空白）；o.enabled()：要不要啟用（選填） */
+  var NOT_BLANK = 'a, button, input, select, textarea, label, summary, details[open] > :not(summary), [contenteditable], .picker, .kindsel, .cmulti, audio, iframe, video, header, .rubber, .lb, #lightbox, .modal, [role=dialog]';
+  function bandSelect(o) {
+    var on = o.enabled || function () { return true; };
+    var band = null, start = null, cur = null, base = [], moved = false, mod = false;
+    function blank(t) { return t && t.nodeType === 1 && !t.closest(o.skip + ', ' + NOT_BLANK); }
+    function setAll(v) { o.items().forEach(function (it) { o.set(it, v); }); o.done(); }
+    function update() {
+      var sx = window.pageXOffset, sy = window.pageYOffset;
+      var x1 = Math.min(start.x, cur.x + sx), y1 = Math.min(start.y, cur.y + sy), x2 = Math.max(start.x, cur.x + sx), y2 = Math.max(start.y, cur.y + sy);
+      band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+      o.items().forEach(function (it) {
+        var r = it.getBoundingClientRect();
+        o.set(it, base.indexOf(it) >= 0 || !(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2));
+      });
+      o.done();
+    }
+    document.addEventListener('mousedown', function (e) {
+      if (!on() || e.button !== 0 || !blank(e.target)) return;
+      moved = false; mod = e.ctrlKey || e.metaKey || e.shiftKey;
+      start = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset }; cur = { x: e.clientX, y: e.clientY };
+      base = mod ? o.items().filter(o.get) : [];
+      band = el('div', 'rubber'); document.body.appendChild(band);
+      document.body.classList.add('banding-page');
+      e.preventDefault();
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (!band) return;
+      cur = { x: e.clientX, y: e.clientY };
+      if (Math.abs(e.clientX + window.pageXOffset - start.x) + Math.abs(e.clientY + window.pageYOffset - start.y) > 4) moved = true;
+      update();
+    });
+    window.addEventListener('scroll', function () { if (band) { moved = true; update(); } }, true);
+    document.addEventListener('mouseup', function () {
+      if (!band) return;
+      band.remove(); band = null; document.body.classList.remove('banding-page');
+      if (!moved && !mod) setAll(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (!on() || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setAll(true); }
+      else if (e.key === 'Escape') setAll(false);
+    });
+  }
+  window.AdminKit = { el: el, post: post, send: send, initPicker: initPicker, refreshBoost: refreshBoost, bandSelect: bandSelect };   // 供 quick.js 使用
 
   /* ---- 圖片整理：勾選與批次操作 ---- */
   var batch = document.getElementById('batch');
@@ -224,7 +274,37 @@
 
     /* ---- 標籤面板（類似檔案總管的導覽窗格）：沒選圖時點角色＝檢視；選了圖時點角色＝加上／移除標籤；也可把選取的圖拖到角色上 ---- */
     var pane = document.getElementById('tagpane');
-    if (pane) initTagPane(pane);
+    if (pane) { initTagPane(pane); initPaneTabs(pane); }
+    /* 面板分頁：角色／劇本／活動／其他，每頁都能用滿面板高度，不用一直往下捲 */
+    function initPaneTabs(pane) {
+      var tools = pane.closest('.batch-tools'); if (!tools) return;
+      var q = pane.querySelector('.psearch'), mode = pane.querySelector('.tp-mode'), hint = pane.querySelector('.tp-hint');
+      var listC = pane.querySelector('.tp-list:not(.tp-sc)'), titleS = pane.querySelector('.tp-title'), listS = pane.querySelector('.tp-sc'), toast = pane.querySelector('.tp-toast');
+      var rows = [].slice.call(tools.querySelectorAll(':scope > .brow'));
+      var scRow = rows.filter(function (r) { return r.querySelector('#batchSc'); })[0];
+      var others = rows.filter(function (r) { return r !== scRow; });
+      var bar = el('div', 'ptabs'), secC = el('div', 'psec'), secS = el('div', 'psec'), secO = el('div', 'psec');
+      var tabs = [['c', '角色', secC], ['s', '劇本／活動', secS], ['o', '作者・類型・刪除', secO]];
+      secC.appendChild(mode); secC.appendChild(listC);
+      titleS.hidden = true; titleS.classList.add('gone');
+      secS.appendChild(listS); if (scRow) secS.appendChild(scRow);
+      others.forEach(function (r) { secO.appendChild(r); });
+      pane.textContent = '';
+      pane.appendChild(bar); pane.appendChild(q); pane.appendChild(hint); pane.appendChild(secC); pane.appendChild(secS); pane.appendChild(secO); pane.appendChild(toast);
+      var cur = 'c';
+      try { cur = localStorage.getItem('paneTab') || 'c'; } catch (e) { /* 忽略 */ }
+      function show(k) {
+        cur = k; try { localStorage.setItem('paneTab', k); } catch (e) { /* 忽略 */ }
+        tabs.forEach(function (t) { t[2].hidden = t[0] !== k; t[3].classList.toggle('on', t[0] === k); });
+        q.hidden = hint.hidden = k === 'o';
+        q.placeholder = k === 's' ? '搜尋劇本／活動…' : '搜尋角色…';
+      }
+      tabs.forEach(function (t) {
+        var b = el('button', '', t[1]); b.type = 'button'; b.onclick = function () { show(t[0]); };
+        t.push(b); bar.appendChild(b);
+      });
+      show(['c', 's', 'o'].indexOf(cur) >= 0 ? cur : 'c');
+    }
     function cellsSel() { return boxes().filter(function (b) { return b.checked; }).map(function (b) { return b.closest('.cell'); }); }
     function chOf(cell) { return (cell.getAttribute('data-ch') || '').split(',').filter(Boolean).map(Number); }
     function scOf(cell) { return (cell.getAttribute('data-sc') || '').split('、').filter(Boolean); }
@@ -267,7 +347,7 @@
       }
       function render() {
         var sel = cellsSel(), s = q.value.trim().toLowerCase();
-        hint.textContent = sel.length ? '已選 ' + sel.length + ' 張：點角色／劇本／活動＝加上或移除標籤（✓ 全部都有、– 部分有）；也可以把圖片拖到角色上' : '沒有選圖：點角色＝檢視該角色的圖。先勾選圖片，再點角色就會標記';
+        hint.textContent = sel.length ? '點一下＝加上／移除（✓ 全部有、– 部分有），也可把圖拖到標籤上' : '先勾選圖片再點標籤；沒選圖時點標籤＝看它的圖';
         mSc.classList.toggle('on', recMode === 'sc'); mFq.classList.toggle('on', recMode === 'freq');
         listC.textContent = ''; listS.textContent = '';
         var byId = {}, rel = {}, ordered = [];
@@ -319,7 +399,7 @@
           if (score[n] > 0) { srow.classList.add('rel'); srow.title = '選取圖片的角色出現過的劇本／活動'; }
           listS.appendChild(srow);
         });
-        titleS.hidden = listS.hidden = !listS.children.length;
+        listS.hidden = !listS.children.length; titleS.hidden = true;
         titleS.textContent = sel.length ? '劇本／活動（有這些角色出現過的排在前面）' : '劇本／活動';
       }
       function scId(n) { var m = window.SC_IDS || {}; return m[n] || ''; }
@@ -388,55 +468,23 @@
       e.dataTransfer.effectAllowed = 'copy';
       try { e.dataTransfer.setData('text/plain', 'images'); } catch (x) { /* 忽略 */ }
     });
-    // 框選：在圖片之間的空白處按住滑鼠拖出方框；按住 Ctrl 或 Shift 就是加選
-    var band = null, bandStart = null, bandBase = null, bandMoved = false, bandMod = false;
-    // 「空白處」＝圖片以外、沒有按鈕或輸入框的地方，包含圖片之間、頁面左右兩側與下方的留白
-    function isBlank(t) {
-      if (!t || t.nodeType !== 1) return false;
-      if (t.closest('.cell, .batchbar, form, a, button, input, select, textarea, label, header, nav, .pager, .rubber, #lightbox, .modal, [role=dialog]')) return false;
-      return true;
-    }
-    var bandPos = null;
-    function bandUpdate() {
-      if (!band || !bandPos) return;
-      var sx = window.pageXOffset, sy = window.pageYOffset;
-      var x1 = Math.min(bandStart.x, bandPos.x + sx), y1 = Math.min(bandStart.y, bandPos.y + sy), x2 = Math.max(bandStart.x, bandPos.x + sx), y2 = Math.max(bandStart.y, bandPos.y + sy);
-      band.style.cssText = 'left:' + (x1 - sx) + 'px;top:' + (y1 - sy) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
-      boxes().forEach(function (b) {
-        var r = b.closest('.cell').getBoundingClientRect();
-        b.checked = bandBase.indexOf(b) >= 0 || !(r.right + sx < x1 || r.left + sx > x2 || r.bottom + sy < y1 || r.top + sy > y2);
-      });
-      refresh();
-    }
-    document.addEventListener('mousedown', function (e) {
-      if (e.button !== 0 || !isBlank(e.target)) return;
-      bandMoved = false; bandMod = e.ctrlKey || e.metaKey || e.shiftKey;
-      bandStart = { x: e.clientX + window.pageXOffset, y: e.clientY + window.pageYOffset };   // 用整頁座標，捲動時起點才不會跑掉
-      bandPos = { x: e.clientX, y: e.clientY };
-      bandBase = (e.ctrlKey || e.metaKey || e.shiftKey) ? boxes().filter(function (b) { return b.checked; }) : [];
-      band = el('div', 'rubber'); document.body.appendChild(band);
-      grid.classList.add('banding'); document.body.classList.add('banding-page');
-      e.preventDefault();
+    // 框選、Ctrl+A、Esc：共用 bandSelect；拖曳時讓格子不要被選到文字
+    bandSelect({
+      skip: '.cell, .batchbar',
+      items: function () { return boxes().map(function (b) { return b.closest('.cell'); }); },
+      get: function (c) { return c.querySelector('input[type=checkbox]').checked; },
+      set: function (c, v) { c.querySelector('input[type=checkbox]').checked = v; },
+      done: refresh
     });
-    document.addEventListener('mousemove', function (e) {
-      if (!band) return;
-      bandPos = { x: e.clientX, y: e.clientY };
-      if (Math.abs(e.clientX + window.pageXOffset - bandStart.x) + Math.abs(e.clientY + window.pageYOffset - bandStart.y) > 4) bandMoved = true;
-      bandUpdate();
-    });
-    window.addEventListener('scroll', function () { if (band) { bandMoved = true; bandUpdate(); } }, true);
-    document.addEventListener('mouseup', function () {
-      if (!band) return;
-      band.remove(); band = null; grid.classList.remove('banding'); document.body.classList.remove('banding-page');
-      // 在空白處單擊（沒有拖出方框）＝取消選取，和檔案總管一樣
-      if (!bandMoved && !bandMod) { boxes().forEach(function (b) { b.checked = false; }); refresh(); }
-    });
-    // 快捷鍵：Ctrl+A 全選本頁、Esc 取消選取（輸入文字時不攔截）
+    // 快捷鍵：Delete 刪除勾選的圖片（輸入文字時不攔截）
     document.addEventListener('keydown', function (e) {
       var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (typing) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); boxes().forEach(function (b) { b.checked = true; }); refresh(); }
-      else if (e.key === 'Escape') { boxes().forEach(function (b) { b.checked = false; }); refresh(); }
+      if (e.key === 'Delete') {   // Delete：刪除勾選的圖片（會先跳確認；燈箱開著時不動作）
+        var lb = document.querySelector('.lb'); if (lb && !lb.hidden) return;
+        if (!boxes().some(function (b) { return b.checked; })) return;
+        var del = document.querySelector('[data-batch="delete"]'); if (del) { e.preventDefault(); del.click(); }
+      }
     });
 
     function run(data) {
@@ -487,7 +535,7 @@
   /* ---- 逐張上傳的佇列（新增圖片頁與角色頁共用） ---- */
   // getCommon() 回傳 { kind, chars }；全部處理完時呼叫 onDone(成功數, 失敗數)
   function makeUploader(queue, summary, getCommon, onDone) {
-    var jobs = [], active = 0, MAX = 3, ok = 0, fail = 0, dupN = 0;
+    var jobs = [], active = 0, MAX = 3, ok = 0, fail = 0, dupN = 0, doneIds = [];
     function addJob(label, run) {
       var li = el('li'), st = el('span', '', '等待中');
       li.appendChild(el('span', '', label)); li.appendChild(st);
@@ -499,6 +547,7 @@
       active++;
       j.st.textContent = '處理中…';
       j.run().then(function (r) {
+        if (r.ok && r.id) doneIds.push(r.id);
         if (r.ok && r.dup) { ok++; dupN++; j.li.className = 'ok dup'; j.st.textContent = '完成・內容與 #' + r.dup + ' 相同（之後到「重複圖片」頁處理）'; }
         else if (r.ok) { ok++; j.li.className = 'ok'; j.st.textContent = '完成' + (r.det && r.det.length ? '・辨識到：' + r.det.join('、') : ''); }
         else { fail++; j.li.className = 'bad'; j.st.textContent = '失敗：' + (r.msg || '未知原因'); }
@@ -521,6 +570,8 @@
       if (active || jobs.length) { e.preventDefault(); e.returnValue = ''; }
     });
     return {
+      ids: function () { return doneIds.slice(); },
+      reset: function () { doneIds = []; ok = 0; fail = 0; dupN = 0; queue.textContent = ''; summary.textContent = ''; },
       addFiles: function (list) {
         var c = getCommon();
         [].forEach.call(list, function (f) {
@@ -609,9 +660,33 @@
   var up = document.getElementById('uploader');
   if (up) {
     var upPicker = document.getElementById('upPicker');
-    var uploader = makeUploader(document.getElementById('queue'), document.getElementById('upSummary'), function () {
+    function common() {
       return { kind: document.getElementById('upKind').value, chars: upPicker.getValue().join(','), sc: document.getElementById('upSc').value.trim(), detect: document.getElementById('upDetect').checked, author: document.getElementById('upAu').value.trim(), nsfw: document.getElementById('upNsfw').checked };
+    }
+    var after = document.getElementById('upAfter'), afterMsg = document.getElementById('upAfterMsg');
+    var uploader = makeUploader(document.getElementById('queue'), document.getElementById('upSummary'), common, function () {
+      var ids = uploader.ids(); if (!ids.length) return;
+      after.hidden = false;
+      document.getElementById('upAfterN').textContent = ids.length;
+      document.getElementById('upView').href = APP.base + 'admin/images.php?ids=' + ids.join(',');
+      afterMsg.textContent = '';
     });
+    // 上傳後才發現忘了選標籤：把右邊目前的標籤補到這批（只會加上，不會拿掉原本的）
+    document.getElementById('upApply').onclick = function () {
+      var ids = uploader.ids(), c = common(); if (!ids.length) return;
+      if (!c.chars && !c.sc && !c.author && !c.nsfw && !confirm('右邊沒有選角色、劇本／活動或作者，只會套用「類型」。要繼續嗎？')) return;
+      afterMsg.textContent = '套用中…';
+      var jobs = [post({ do: 'kind', ids: ids, kind: c.kind })];
+      if (c.chars) jobs.push(post({ do: 'tag', mode: 'add', ids: ids, chars: c.chars }));
+      if (c.sc) jobs.push(post({ do: 'tag_sc', mode: 'add', ids: ids, sc: c.sc }));
+      if (c.author) jobs.push(post({ do: 'meta', mode: 'author', ids: ids, author: c.author }));
+      if (c.nsfw) jobs.push(post({ do: 'meta', mode: 'nsfw_on', ids: ids }));
+      Promise.all(jobs).then(function (rs) {
+        var bad = rs.filter(function (r) { return !r || !r.ok; });
+        afterMsg.textContent = bad.length ? '有部分沒有成功：' + (bad[0] && bad[0].msg || '') : '已套用到這批 ' + ids.length + ' 張。';
+      }, function () { afterMsg.textContent = '失敗了，請再試一次'; });
+    };
+    document.getElementById('upClear').onclick = function () { uploader.reset(); after.hidden = true; };
     var files = document.getElementById('files'), drop = document.getElementById('drop');
     document.getElementById('pickFiles').onclick = function () { files.click(); };
     files.onchange = function () { uploader.addFiles(files.files); files.value = ''; };

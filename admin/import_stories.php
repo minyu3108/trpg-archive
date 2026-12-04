@@ -69,9 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($step === 'preview' |
 }
 
 $labels = ['new' => '新增', 'same' => '已存在，略過'];
-page_head('新增角色／故事', ['admin' => true, 'active' => 'import']);
+page_head('整批匯入', ['admin' => true, 'active' => 'import']);
 ?>
-<h1>新增角色／故事</h1>
+<h1>整批匯入</h1>
 <?= import_tabs('stories') ?>
 <?php if ($step === 'preview' && $plan): ?>
   <p>共 <?= count($plan) ?> 行。<span class="bad">紅字</span>的角色還沒建立，不會被標記。</p>

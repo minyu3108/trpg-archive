@@ -42,7 +42,7 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 
 <h2>快速開始</h2>
 <ol class="steps">
-  <li><a href="<?= h(url('admin/import.php')) ?>">整批新增角色</a>：把「角色名 + 角色卡連結」整批貼上</li>
+  <li><a href="<?= h(url('admin/import.php')) ?>">整批新增角色</a>：把角色卡連結整批貼上</li>
   <li><a href="<?= h(url('admin/add.php')) ?>">新增圖片</a>：拖曳上傳或貼網址，同時指定這批圖是哪些角色</li>
   <li><a href="<?= h(url('admin/images.php?c=none')) ?>">整理圖片</a>：勾選多張圖，一次加上或移除角色</li>
   <li><a href="<?= h(url('admin/import_stories.php')) ?>">整批新增故事</a>：貼上「標題、連結、角色」，或到<a href="<?= h(url('admin/story.php')) ?>">故事</a>頁手動新增</li>
@@ -50,13 +50,16 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 
 </div>
 <div class="dcol">
-<h2 class="first">環境檢查</h2>
+<?php $bad = count(array_filter($checks, function ($c) { return !$c[1]; })); ?>
+<details class="envbox" data-remember="env"<?= $bad ? ' open data-force' : '' ?>>
+<summary><h2 class="first">環境檢查 <small class="<?= $bad ? 'bad' : 'ok' ?>"><?= $bad ? $bad . ' 項需注意' : '全部正常' ?></small></h2></summary>
 <table class="tbl">
   <?php foreach ($checks as $c): ?>
     <tr><td><?= h($c[0]) ?></td><td><?= $c[1] ? '<span class="ok">正常</span>' : '<span class="bad">需注意</span>' ?></td><td class="dim"><?= $c[1] ? '' : h($c[2]) ?></td></tr>
   <?php endforeach; ?>
   <tr><td>單檔上傳上限</td><td><?= h(ini_get('upload_max_filesize')) ?></td><td class="dim">單次請求上限 <?= h(ini_get('post_max_size')) ?>；超過時改用網址匯入，或調高 php.ini 的 upload_max_filesize 與 post_max_size</td></tr>
 </table>
+</details>
 
 <h2>版本</h2>
 <p>目前 v<?= h(APP_VERSION) ?>　<a href="<?= h(url('admin/update.php')) ?>">檢查更新 ›</a></p>
@@ -67,5 +70,10 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 </div>
 <style>.dashgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px; align-items: start; }
 .dcol h2.first { margin-top: 0; }
+.envbox > summary { cursor: pointer; list-style: none; }
+.envbox > summary::-webkit-details-marker { display: none; }
+.envbox > summary h2::before { content: '▸ '; color: var(--dim); }
+.envbox[open] > summary h2::before { content: '▾ '; }
+.envbox > summary small { font-size: .8rem; font-weight: normal; }
 @media (max-width: 900px) { .dashgrid { grid-template-columns: 1fr; } .dcol h2.first { margin-top: 1.2em; } }</style>
 <?php page_foot(); ?>

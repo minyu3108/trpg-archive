@@ -25,8 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok()) {
         $kind = isset(KINDS[$_POST['kind'] ?? '']) ? $_POST['kind'] : 'art';
         $src = trim((string)($_POST['source_url'] ?? ''));
         if ($src !== '' && !preg_match('#^https?://\S+$#i', $src)) $src = '';
-        db()->prepare('UPDATE images SET title = ?, kind = ?, note = ?, source_url = ?, nsfw = ?, author = ? WHERE id = ?')
-            ->execute([mb_substr(trim((string)($_POST['title'] ?? '')), 0, 200), $kind, (string)($_POST['note'] ?? ''), mb_substr($src, 0, 500), empty($_POST['nsfw']) ? 0 : 1, mb_substr(trim((string)($_POST['author'] ?? '')), 0, 100), $id]);
+        db()->prepare('UPDATE images SET title = ?, kind = ?, note = ?, source_url = ?, nsfw = ?, author = ?, variant = ? WHERE id = ?')
+            ->execute([mb_substr(trim((string)($_POST['title'] ?? '')), 0, 200), $kind, (string)($_POST['note'] ?? ''), mb_substr($src, 0, 500), empty($_POST['nsfw']) ? 0 : 1, mb_substr(trim((string)($_POST['author'] ?? '')), 0, 100), mb_substr(trim((string)($_POST['variant'] ?? '')), 0, 60), $id]);
         // 日期：欄位值和原本一樣就不動（保留自動擷取的來源）；改了就記為手動，清空則視為沒有日期
         $tk = trim((string)($_POST['taken'] ?? ''));
         $cur = $im['taken_at'] ? substr($im['taken_at'], 0, 10) : '';
@@ -67,6 +67,7 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
       <?php $srcLabel = ['exif' => 'EXIF 拍攝日', 'url' => '網址裡的時間', 'name' => '檔名裡的日期', 'file' => '上傳時檔案的修改日', 'manual' => '手動填寫']; ?>
       <label>日期（時間軸用）<input type="date" name="taken" value="<?= h($im['taken_at'] ? substr($im['taken_at'], 0, 10) : '') ?>">
         <span class="dim"><?= $im['taken_at'] ? '來源：' . h(isset($srcLabel[$im['taken_src']]) ? $srcLabel[$im['taken_src']] : '自動') : '沒有找到日期，時間軸會用上傳日（' . h(substr($im['created_at'], 0, 10)) . '）當估計' ?></span></label>
+      <label>版本（立繪差分用，選填，例如 制服、便服；@1、@2 這種＝沒有名稱的版本，畫面上不顯示文字）<input name="variant" maxlength="60" value="<?= h($im['variant'] ?? '') ?>"></label>
       <label class="check"><input type="checkbox" name="nsfw" value="1" <?= $im['nsfw'] ? 'checked' : '' ?>> NSFW（縮圖會模糊顯示）</label>
       <label>備註<textarea name="note" rows="3"><?= h($im['note']) ?></textarea></label>
       <label>來源網址（選填）<input name="source_url" value="<?= h($im['source_url']) ?>"></label>
@@ -74,10 +75,10 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
     </form>
 
     <?php if ($im['chars']): ?>
-    <h3>設為立繪</h3>
+    <h3>看這個角色的圖片</h3>
     <div class="actions">
       <?php foreach ($im['chars'] as $ch): ?>
-        <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="portrait"><input type="hidden" name="char" value="<?= (int)$ch['id'] ?>"><button class="btn sm"><?= h($ch['name']) ?></button></form>
+        <a class="btn sm" href="<?= h(url('admin/images.php?c=' . (int)$ch['id'] . '&kind=')) ?>"><?= h($ch['name']) ?> ↗</a>
       <?php endforeach; ?>
     </div>
     <?php endif; ?>

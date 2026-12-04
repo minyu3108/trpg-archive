@@ -18,22 +18,25 @@ page_head('故事', ['active' => 'stories']);
   <h1>故事 <small><?= (int)$total ?> 則</small></h1>
   <?php if ($admin): ?><a class="btn primary" href="<?= h(url('admin/story.php')) ?>">新增故事</a><?php endif; ?>
 </div>
-<form class="filters" method="get">
+<form class="filters fbar" method="get">
+  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、簡介或內文…">
   <select name="c" data-autosubmit>
     <option value="">全部角色</option>
     <?php if ($admin): ?><option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option><?php endif; ?>
     <?php foreach ($chars as $c): ?><option value="<?= (int)$c['id'] ?>" <?= $f['c'] === (int)$c['id'] ? 'selected' : '' ?> data-sub="<?= h($c['name_sub']) ?>"><?= h($c['name']) ?></option><?php endforeach; ?>
   </select>
-  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、簡介或內文…">
-  <button class="btn">搜尋</button>
-  <?php if ($query): ?><a class="btn ghost" href="<?= h(url('stories.php')) ?>">清除篩選</a><?php endif; ?>
+  <button class="sr-only" tabindex="-1">搜尋</button>
+  <?php if ($query): ?><a class="fclear" href="<?= h(url('stories.php')) ?>">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if (!$rows): ?>
   <p class="empty"><?= $query ? '沒有符合的故事。' : '還沒有任何故事。' ?><?php if ($admin && !$query): ?><a href="<?= h(url('admin/story.php')) ?>">新增一則</a>，或<a href="<?= h(url('admin/import_stories.php')) ?>">整批貼上標題與連結</a>。<?php endif; ?></p>
 <?php else: ?>
+<?php $mc = month_counts($rows, 'story_date'); $pm = null; ?>
 <div class="stories">
   <?php foreach ($rows as $s):
+      $mk = substr(story_date($s), 0, 7);
+      if ($mk !== $pm) { echo month_head(story_date($s), $mc[$mk], '則'); $pm = $mk; }
       $href = story_href($s);
       $ext = ($href === $s['url']);
   ?>

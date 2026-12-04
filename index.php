@@ -29,7 +29,15 @@ page_head('', ['active' => 'home']);
     <span class="viewsw" id="viewsw" role="group" aria-label="顯示方式">
       <button type="button" data-view="" title="大卡片" class="on">▦</button><button type="button" data-view="small" title="小圖示">▪▪</button><button type="button" data-view="list" title="一行一位">☰</button>
     </span>
-    <select id="sortSel" class="sortsel" aria-label="排序方式" title="排序方式">
+    <?php endif; ?>
+    <?php if ($admin): ?><button type="button" class="btn primary" data-qe-new>＋ 新增角色</button><?php endif; ?>
+  </div>
+</div>
+
+<?php if ($chars): ?>
+<div class="filters fbar">
+  <input id="q" class="search fq" type="search" placeholder="搜尋角色或 PL…" autocomplete="off">
+  <select id="sortSel" class="sortsel" aria-label="排序方式" title="排序方式">
       <option value="">自訂順序</option>
       <option value="imgs">圖片數：多→少</option>
       <option value="recent">最近有新圖</option>
@@ -37,11 +45,8 @@ page_head('', ['active' => 'home']);
       <option value="name">名稱</option>
       <option value="pl">PL</option>
     </select>
-    <input id="q" class="search" type="search" placeholder="搜尋角色或 PL…" autocomplete="off"><?php endif; ?>
-    <?php if ($admin): ?><button type="button" class="btn primary" data-qe-new>＋ 新增角色</button><?php endif; ?>
-  </div>
 </div>
-
+<?php endif; ?>
 <?php if ($players || $noPic): ?>
 <div class="plbar" id="plbar">
   <?php if ($players): ?>

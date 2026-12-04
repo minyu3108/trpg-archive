@@ -182,6 +182,7 @@
     sel.removeAttribute('name'); sel.style.display = 'none'; sel.disabled = true;
     wrap.appendChild(hid); wrap.appendChild(chips); wrap.appendChild(inp); wrap.appendChild(dl); wrap.appendChild(mode);
     sel.parentNode.insertBefore(wrap, sel);
+    wrap._add = function (text) { var ok = add(text); if (ok) form.submit(); return ok; };   // 給篩選列的搜尋框用
     render();
   });
 
@@ -229,6 +230,70 @@
     sel.style.display = 'none';
     sel.parentNode.insertBefore(inp, sel);
     sel.parentNode.insertBefore(dl, sel);
+  });
+
+  // 篩選列送出時，空白的欄位不放進網址（網址比較短，也不會把「頁面預設類型」誤蓋成「全部」）
+  [].forEach.call(document.querySelectorAll('form.fbar'), function (form) {
+    form.addEventListener('formdata', function (e) {
+      var keys = []; e.formData.forEach(function (v, k) { if (v === '' && !(k === 'kind' && form.dataset.keepKind)) keys.push(k); });
+      keys.forEach(function (k) { e.formData.delete(k); });
+    });
+  });
+  // 篩選列的搜尋框兼角色搜尋：打字時下面列出符合的角色，點一下（或 ↓ 選好按 Enter）就改用角色篩選；
+  // 直接按 Enter 則照原本搜尋文字。原本另外那格「角色」輸入框藏起來，避免兩個搜尋框重複
+  [].forEach.call(document.querySelectorAll('form.fbar'), function (form) {
+    var q = form.querySelector('input.fq'); if (!q) return;
+    var multi = form.querySelector('.cmulti'), sel = form.querySelector('select[name=c]') || form.querySelector('select[data-multi]');
+    if (!sel) return;
+    var chars = [].slice.call(sel.options).filter(function (o) { return o.value !== '' && o.value !== '0' && o.value !== 'none'; })
+      .map(function (o) { return { v: o.value, t: o.text, sub: o.getAttribute('data-sub') || '' }; });
+    if (!chars.length) return;
+    form.classList.add('smart');
+    q.placeholder = q.placeholder.replace(/…$/, '') + '（打角色名稱可篩選角色）…';
+    // 單選頁面：目前選的角色用一個小標籤顯示，按 × 取消
+    if (!multi && sel.value !== '' && sel.value !== '0') {
+      var cur = sel.options[sel.selectedIndex];
+      var chip = document.createElement('button'); chip.type = 'button'; chip.className = 'chip on fchip';
+      chip.textContent = (cur.value === 'none' ? '' : '角色：') + cur.text + ' ×'; chip.title = '取消角色篩選';
+      chip.onclick = function () { sel.value = sel.options[0].value; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+      q.insertAdjacentElement('afterend', chip);
+    }
+    var box = document.createElement('div'); box.className = 'fsug'; box.hidden = true;
+    var wrap = document.createElement('span'); wrap.className = 'fqwrap';
+    q.parentNode.insertBefore(wrap, q); wrap.appendChild(q); wrap.appendChild(box);
+    var hits = [], act = -1;
+    function pick(c) {
+      box.hidden = true;
+      if (multi && multi._add) { q.value = ''; multi._add(c.t); return; }
+      q.value = '';
+      sel.value = c.v; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function draw() {
+      var t = q.value.trim().toLowerCase();
+      box.textContent = ''; act = -1;
+      hits = t ? chars.filter(function (c) { return (c.t + ' ' + c.sub).toLowerCase().indexOf(t) >= 0; }).slice(0, 8) : [];
+      if (!hits.length) { box.hidden = true; return; }
+      var hd = document.createElement('div'); hd.className = 'fsug-h'; hd.textContent = '用角色篩選'; box.appendChild(hd);
+      hits.forEach(function (c, i) {
+        var it = document.createElement('div'); it.className = 'fsug-i'; it.setAttribute('role', 'option');
+        it.textContent = c.t; if (c.sub) { var sm = document.createElement('small'); sm.textContent = c.sub; it.appendChild(sm); }
+        it.addEventListener('mousedown', function (e) { e.preventDefault(); pick(c); });
+        box.appendChild(it);
+      });
+      var tip = document.createElement('div'); tip.className = 'fsug-f'; tip.textContent = '直接按 Enter＝搜尋文字'; box.appendChild(tip);
+      box.hidden = false;
+    }
+    function mark() { [].forEach.call(box.querySelectorAll('.fsug-i'), function (x, i) { x.classList.toggle('on', i === act); }); }
+    q.addEventListener('input', draw);
+    q.addEventListener('focus', draw);
+    q.addEventListener('blur', function () { setTimeout(function () { box.hidden = true; }, 120); });
+    q.addEventListener('keydown', function (e) {
+      if (box.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); act = Math.min(hits.length - 1, act + 1); mark(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(-1, act - 1); mark(); }
+      else if (e.key === 'Enter' && act >= 0) { e.preventDefault(); pick(hits[act]); }
+      else if (e.key === 'Escape') { box.hidden = true; }
+    });
   });
 
   // 「模糊 NSFW」開關：記在這個瀏覽器，預設開啟（實際模糊由 CSS 依 <html data-blur> 決定）
@@ -333,6 +398,7 @@
     function go() {
       var v = cbs.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
       hid.value = v.length === cbs.length ? '' : (v.length ? v.join(',') : 'none');   // 全打勾＝不篩選；全取消＝不顯示
+      form.dataset.keepKind = '1';   // 明確改過類型：「全部」也要送出，才不會被頁面預設蓋掉
       form.submit();
     }
     var dirty = false;   // 勾選過但還沒套用；選完按「套用」，或點清單外面收起時才送出，不會一邊勾一邊重新整理
@@ -349,10 +415,39 @@
     };
     document.addEventListener('click', function (e) { if (det.open && !w.contains(e.target)) { det.open = false; if (dirty) go(); } });
   });
+  // 下拉選單（⚙ 顯示、更多篩選）：一次只開一個，點外面就收起
+  var menus = [].slice.call(document.querySelectorAll('details.dropmenu'));
+  menus.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (!d.open) return;
+      menus.forEach(function (o) { if (o !== d) o.open = false; });
+      // 選單超出畫面右邊時改成靠右對齊
+      var m = d.querySelector('.menu'); if (!m) return;
+      m.classList.remove('alignr');
+      if (m.getBoundingClientRect().right > document.documentElement.clientWidth - 8) m.classList.add('alignr');
+    });
+  });
+  document.addEventListener('click', function (e) { menus.forEach(function (d) { if (d.open && !d.contains(e.target)) d.open = false; }); });
+  // 篩選列：有套用的下拉選單加上強調框
+  [].forEach.call(document.querySelectorAll('form.fbar select'), function (sel) {
+    if (sel.closest('.cmulti')) return;
+    if (sel.value !== '' && sel.value !== '0') sel.classList.add('fon');
+  });
+  // 篩選列：搜尋框按 ✕ 清空時直接重新篩選
+  [].forEach.call(document.querySelectorAll('form.fbar input.fq'), function (q) {
+    var init = q.value;
+    q.addEventListener('search', function () { if (q.value === '' && init !== '') q.form.submit(); });
+  });
   [].forEach.call(document.querySelectorAll('[data-autosubmit]'), function (el) {
     el.addEventListener('change', function () { el.form.submit(); });
   });
 
+  // 一般的摺疊區塊（data-remember）：記住開合；有 data-force 時（例如環境檢查有問題）一律先展開
+  [].forEach.call(document.querySelectorAll('details[data-remember]'), function (d) {
+    var key = 'fold_' + d.getAttribute('data-remember');
+    if (!d.hasAttribute('data-force')) { try { var v = localStorage.getItem(key); if (v !== null) d.open = v === '1'; } catch (e) {} }
+    d.addEventListener('toggle', function () { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch (e) {} });
+  });
   // 角色頁的圖片分類摺疊：記住每一類的開合
   [].forEach.call(document.querySelectorAll('details.kgroup'), function (d) {
     var key = 'kg_' + d.getAttribute('data-k');
@@ -364,6 +459,28 @@
   var tiles = [].slice.call(document.querySelectorAll('[data-lb]'));
   if (!tiles.length) return;
   var box = null, idx = 0;
+
+  // 立繪差分的版本切換（角色頁）：按版本只顯示該版本的立繪；燈箱裡也能切換，會跳到同一個位置的差分
+  var verBars = [].slice.call(document.querySelectorAll('[data-vertabs]'));
+  function verTiles(bar) { return [].slice.call(bar.parentNode.querySelectorAll('.masonry [data-lb]')); }
+  function setVer(bar, v) {
+    [].forEach.call(bar.querySelectorAll('.vtab'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
+    verTiles(bar).forEach(function (t) { t.classList.toggle('vhide', v !== '*' && (t.getAttribute('data-var') || '') !== v); });
+  }
+  verBars.forEach(function (bar) {
+    bar.addEventListener('click', function (e) { var b = e.target.closest('.vtab'); if (b) setVer(bar, b.getAttribute('data-v')); });
+    setVer(bar, bar.getAttribute('data-default') || '*');
+  });
+  // 燈箱用：這張圖所在的版本列，以及同一版本的圖
+  function verInfo(t) {
+    var v = t.getAttribute('data-var'); if (!v) return null;
+    var g = t.closest('.kgroup'), bar = g && g.querySelector('[data-vertabs]'); if (!bar) return null;
+    var all = verTiles(bar), names = [];
+    all.forEach(function (x) { var n = x.getAttribute('data-var'); if (n && names.indexOf(n) < 0) names.push(n); });
+    if (names.length < 2) return null;
+    var same = all.filter(function (x) { return x.getAttribute('data-var') === v; });
+    return { bar: bar, all: all, names: names, v: v, pos: same.indexOf(t) };
+  }
 
   // 滾輪縮放（以游標為中心）、放大後拖曳平移、雙擊還原；觸控可雙指縮放
   var zoom = (function () {
@@ -465,6 +582,26 @@
     cap.textContent = '';
     if (d.title) cap.appendChild(el('span', 't', d.title));
     if (d.kind) cap.appendChild(el('span', '', '（' + d.kind + '）'));
+    var vi = verInfo(tiles[idx]);
+    if (vi) {
+      var vr = el('div', 'lb-vers');
+      vi.names.forEach(function (n) {
+        var named = !/^@\d+$/.test(n), first = vi.all.filter(function (x) { return x.getAttribute('data-var') === n; })[0];
+        var b = el('button', 'vtab' + (n === vi.v ? ' on' : '') + (named ? '' : ' noname')); b.type = 'button';
+        var th = first && first.querySelector('img'); if (th) { var im = el('img'); im.src = th.src; im.alt = ''; b.appendChild(im); }
+        if (named) b.appendChild(el('span', '', n)); else b.setAttribute('aria-label', '切換版本');
+        b.onclick = function (e) {
+          e.stopPropagation();
+          if (n === vi.v) return;
+          var list = vi.all.filter(function (x) { return x.getAttribute('data-var') === n; });
+          var t = list[Math.min(Math.max(vi.pos, 0), list.length - 1)];
+          if (vi.bar.querySelector('.vtab.on[data-v="*"]') === null) setVer(vi.bar, n);   // 頁面上沒選「全部」時，一起切到新版本
+          show(tiles.indexOf(t));
+        };
+        vr.appendChild(b);
+      });
+      cap.appendChild(vr);
+    }
     // 圖片實際像素尺寸：載入完成後用圖片自己的大小填入（外部連結的圖也讀得到）
     var sz = el('span', 'sz');
     cap.appendChild(sz);
@@ -504,7 +641,13 @@
     document.dispatchEvent(new CustomEvent('lb:show', { detail: { tile: tiles[idx], data: d, cap: cap, box: box } }));
   }
   function hide() { box.hidden = true; document.body.style.overflow = ''; zoom.reset(); }
-  function go(n) { show(idx + n); }
+  function go(n) {
+    // 版本切換隱藏起來的圖不在左右切換的範圍內
+    for (var k = 1; k <= tiles.length; k++) {
+      var j = ((idx + n * k) % tiles.length + tiles.length) % tiles.length;
+      if (!tiles[j].classList.contains('vhide') || j === idx) { show(j); return; }
+    }
+  }
 
   tiles.forEach(function (t) {
     t.addEventListener('click', function (e) {

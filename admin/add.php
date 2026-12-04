@@ -28,7 +28,8 @@ page_head('新增圖片', ['admin' => true, 'active' => 'add']);
     </div>
 
     <aside class="panel addside">
-      <div class="side-h">這批圖片的標籤 <span class="dim">（選填）</span></div>
+      <div class="side-h">這批圖片的標籤</div>
+      <p class="dim side-note">先選好再上傳。<br>忘了選也沒關係，上傳後可以補。</p>
       <div class="field"><span class="lbl">類型</span>
         <select id="upKind"><?php foreach (KINDS as $k => $label): ?><option value="<?= h($k) ?>" <?= $k === 'art' ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select>
       </div>
@@ -40,8 +41,15 @@ page_head('新增圖片', ['admin' => true, 'active' => 'add']);
     </aside>
   </div>
 
-  <ul class="queue" id="queue"></ul>
+  <div class="upafter panel" id="upAfter" hidden>
+    <b>這批 <span id="upAfterN">0</span> 張</b>
+    <button type="button" class="btn primary sm" id="upApply" title="把右邊目前選的類型、角色、劇本／活動、作者補到這批圖片（只會加上，不會拿掉）">套用右邊的標籤到這批</button>
+    <a class="btn sm" id="upView" href="#" target="_blank" rel="noopener">在圖片整理頁看這批 ↗</a>
+    <button type="button" class="btn ghost sm" id="upClear">清除清單</button>
+    <span class="dim" id="upAfterMsg"></span>
+  </div>
   <p id="upSummary" class="dim"></p>
+  <ul class="queue" id="queue"></ul>
 </div>
 <?= scenario_datalist() ?>
 <?= author_datalist() ?>

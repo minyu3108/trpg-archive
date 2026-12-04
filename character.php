@@ -24,6 +24,29 @@ list($videos, ) = video_query(['c' => $id], 1, 200);
 list($bgms, ) = bgm_query(['c' => $id], 1, 200);
 $groups = [];
 foreach ($imgs as $im) $groups[isset(KINDS[$im['kind']]) ? $im['kind'] : 'other'][] = $im;
+// 立繪差分的版本：有版本的立繪依版本分組（版本照最早上傳的順序、組內照上傳順序），沒有版本的接在後面
+$pVers = [];
+if (!empty($groups['portrait'])) {
+    $first = [];
+    foreach ($groups['portrait'] as $im) { $v = (string)($im['variant'] ?? ''); if ($v !== '' && (!isset($first[$v]) || $im['id'] < $first[$v])) $first[$v] = (int)$im['id']; }
+    if ($first) {
+        asort($first);
+        $pVers = array_keys($first);
+        $rank = array_flip($pVers);
+        $orig = array_flip(array_map(function ($im) { return (int)$im['id']; }, $groups['portrait']));
+        usort($groups['portrait'], function ($a, $b) use ($rank, $orig) {
+            $va = (string)($a['variant'] ?? ''); $vb = (string)($b['variant'] ?? '');
+            $ra = $va !== '' ? $rank[$va] : PHP_INT_MAX; $rb = $vb !== '' ? $rank[$vb] : PHP_INT_MAX;
+            if ($ra !== $rb) return $ra < $rb ? -1 : 1;
+            if ($va !== '') return (int)$a['id'] - (int)$b['id'];
+            return $orig[(int)$a['id']] - $orig[(int)$b['id']];
+        });
+    }
+}
+// 預設顯示目前立繪所在的版本
+$pVerDefault = '';
+if ($pVers) foreach ($groups['portrait'] as $im) if ((int)$im['id'] === (int)$c['portrait_id']) { $pVerDefault = (string)($im['variant'] ?? ''); break; }
+if ($pVers && $pVerDefault === '') $pVerDefault = $pVers[0];
 $hasSheet = preg_match('#^https?://#i', $c['sheet_url']);
 $coRows = (char_cooccur_map($id)[$id] ?? []);
 $coChars = [];
@@ -97,6 +120,7 @@ page_head($c['name']);
     <div class="actions">
       <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer">開啟角色卡 ↗</a><?php endif; ?>
       <a class="btn" href="<?= h(url('gallery.php?c=' . $id)) ?>">在圖庫中檢視</a>
+      <?php if (is_admin()): ?><a class="btn ghost" href="<?= h(url('admin/images.php?c=' . $id . '&kind=')) ?>">後台圖片</a><?php endif; ?>
       <?php if (is_admin()): ?><button type="button" class="btn ghost" data-qe="<?= $id ?>">快速編輯</button><a class="btn ghost" href="<?= h(url('admin/character.php?id=' . $id)) ?>">完整編輯頁</a><?php endif; ?>
     </div>
     <?php if (trim((string)$c['note']) !== ''): ?><div class="note"><?= nl2br(h($c['note'])) ?></div><?php endif; ?>
@@ -115,6 +139,20 @@ page_head($c['name']);
 <?php else: foreach (KINDS as $k => $label): if (empty($groups[$k])) continue; ?>
   <details class="kgroup" data-k="<?= h($k) ?>" open>
     <summary><h2><?= h($label) ?> <small><?= count($groups[$k]) ?></small></h2></summary>
+    <?php if ($k === 'portrait' && $pVers):
+        $noVer = count(array_filter($groups[$k], function ($im) { return (string)($im['variant'] ?? '') === ''; })); ?>
+    <div class="vertabs" data-vertabs data-default="<?= h($pVerDefault) ?>">
+      <?php
+        // 每個版本的按鈕放該版本第一張的縮圖；有名稱才加文字（@1、@2 這種是沒有名稱的版本）
+        $vThumb = [];
+        foreach ($groups[$k] as $im) { $vv = (string)($im['variant'] ?? ''); if (!isset($vThumb[$vv])) $vThumb[$vv] = img_url($im); }
+        $vBtns = $pVers; if ($noVer) $vBtns[] = '';
+        foreach ($vBtns as $v): $named = $v !== '' && !preg_match('/^@\d+$/', $v); ?>
+        <button type="button" class="vtab<?= $named ? '' : ' noname' ?>" data-v="<?= h($v) ?>"<?= $named ? '' : ' aria-label="切換版本"' ?>><img src="<?= h($vThumb[$v]) ?>" alt="" loading="lazy"><?= $named ? '<span>' . h($v) . '</span>' : '' ?></button>
+      <?php endforeach; ?>
+      <button type="button" class="vtab" data-v="*">全部</button>
+    </div>
+    <?php endif; ?>
     <div class="masonry">
       <?php foreach ($groups[$k] as $im) echo tile_html($im); ?>
     </div>
