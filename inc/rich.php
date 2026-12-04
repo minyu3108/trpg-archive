@@ -156,3 +156,35 @@ function rich_editor_field($name, $label, $value, array $o = []) {
         . '<span class="lbl">' . $label . '</span>'
         . '<textarea name="' . h($name) . '" rows="' . $rows . '" class="mono">' . h(rich_clean($value)) . '</textarea></div>';
 }
+
+
+/**
+ * 在清理過的內文的第 N 段後面插入 HTML（$at[N] = 要插入的 HTML；N = 0 放在最前面，超過段數就放最後）。
+ * 一段＝最外層的一個標籤（段落、標題、引用…）。
+ */
+function rich_insert_after($html, array $at) {
+    if (!$at) return $html;
+    ksort($at);
+    if (!class_exists('DOMDocument') || trim($html) === '') return implode('', $at) . $html;
+    $prev = libxml_use_internal_errors(true);
+    $doc = new DOMDocument();
+    $doc->loadHTML('<?xml encoding="UTF-8"><div id="rich-root">' . $html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    libxml_clear_errors();
+    libxml_use_internal_errors($prev);
+    $root = null;
+    foreach ($doc->getElementsByTagName('div') as $d) { $root = $d; break; }
+    if (!$root) return implode('', $at) . $html;
+    $out = isset($at[0]) ? $at[0] : '';
+    $n = 0;
+    $total = 0;
+    foreach ($root->childNodes as $c) if ($c->nodeType === XML_ELEMENT_NODE || trim($c->textContent) !== '') $total++;
+    foreach ($root->childNodes as $c) {
+        $out .= $doc->saveHTML($c);
+        if ($c->nodeType === XML_ELEMENT_NODE || trim($c->textContent) !== '') {
+            $n++;
+            if (isset($at[$n])) $out .= $at[$n];
+        }
+    }
+    foreach ($at as $k => $frag) if ($k > $total) $out .= $frag;
+    return $out;
+}

@@ -29,6 +29,8 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 ?>
 <h1>總覽</h1>
 <?php if ($updNew): ?><div class="flash ok">有新版本 <b><?= h($upd['tag']) ?></b>　<a href="<?= h(url('admin/update.php')) ?>">前往更新 ›</a></div><?php endif; ?>
+<div class="dashgrid">
+<div class="dcol">
 <div class="stats">
   <div><b><?= (int)$n['chars'] ?></b><span>角色</span></div>
   <div><b><?= (int)$n['imgs'] ?></b><span>圖片</span></div>
@@ -46,7 +48,9 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
   <li><a href="<?= h(url('admin/import_stories.php')) ?>">整批新增故事</a>：貼上「標題、連結、角色」，或到<a href="<?= h(url('admin/story.php')) ?>">故事</a>頁手動新增</li>
 </ol>
 
-<h2>環境檢查</h2>
+</div>
+<div class="dcol">
+<h2 class="first">環境檢查</h2>
 <table class="tbl">
   <?php foreach ($checks as $c): ?>
     <tr><td><?= h($c[0]) ?></td><td><?= $c[1] ? '<span class="ok">正常</span>' : '<span class="bad">需注意</span>' ?></td><td class="dim"><?= $c[1] ? '' : h($c[2]) ?></td></tr>
@@ -59,4 +63,9 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 
 <h2>備份</h2>
 <p>到<a href="<?= h(url('admin/export.php')) ?>">匯出／回檔</a>下載完整備份，包含資料和圖片。</p>
+</div>
+</div>
+<style>.dashgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px; align-items: start; }
+.dcol h2.first { margin-top: 0; }
+@media (max-width: 900px) { .dashgrid { grid-template-columns: 1fr; } .dcol h2.first { margin-top: 1.2em; } }</style>
 <?php page_foot(); ?>

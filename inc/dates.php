@@ -28,9 +28,14 @@ function guess_date_url($u) {
     return date_ok($ts) ? $ts : 0;
 }
 
-/** 檔名常見格式：20251103、2025-11-03、2025_11_03、13 位數的毫秒時間戳 */
+/** 檔名常見格式：20251103、2025-11-03、2025_11_03、20260920214009（年月日時分秒）、13 位數的毫秒時間戳 */
 function guess_date_name($s) {
     if ($s === '') return 0;
+    // 年月日＋時分（秒）：20260920214009、20260920_2140、2026-09-20 21.40.09、20260920T214009
+    if (preg_match('/(?<!\d)(20[12]\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])[-_. T]?([01]\d|2[0-3])[-_.:]?([0-5]\d)(?:[-_.:]?([0-5]\d))?(?!\d)/', $s, $m)) {
+        $ts = strtotime($m[1] . '-' . $m[2] . '-' . $m[3] . ' ' . $m[4] . ':' . $m[5] . ':' . (isset($m[6]) && $m[6] !== '' ? $m[6] : '00'));
+        if (date_ok($ts)) return $ts;
+    }
     if (preg_match('/(?<!\d)(20[12]\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)/', $s, $m)) {
         $ts = strtotime($m[1] . '-' . $m[2] . '-' . $m[3] . ' 12:00:00');
         if (date_ok($ts)) return $ts;
@@ -67,4 +72,20 @@ function date_scan_batch($n) {
     }
     $left = (int)$pdo->query('SELECT COUNT(*) FROM images WHERE taken_src IS NULL')->fetchColumn();
     return [count($rows), $left, $found];
+}
+
+/** 檔名規則變多時，替還沒從檔名找到日期的舊圖片重新試一次（只改「沒找到」或「用檔案修改時間」的，不動 EXIF、網址、手動填的） */
+function date_rescan_names($pdo = null) {
+    if (!$pdo) $pdo = db();
+    $hasOrig = true;
+    try { $pdo->query('SELECT orig_name FROM images LIMIT 1'); } catch (Exception $e) { $hasOrig = false; }
+    $rows = $pdo->query("SELECT id, title" . ($hasOrig ? ', orig_name' : '') . " FROM images WHERE taken_src = '' OR taken_src = 'file'")->fetchAll();
+    $n = 0;
+    foreach ($rows as $r) {
+        $ts = guess_date_name((string)($r['orig_name'] ?? '')) ?: guess_date_name((string)$r['title']);
+        if (!$ts) continue;
+        $pdo->prepare("UPDATE images SET taken_at = ?, taken_src = 'name' WHERE id = ?")->execute([date('Y-m-d H:i:s', $ts), (int)$r['id']]);
+        $n++;
+    }
+    return $n;
 }

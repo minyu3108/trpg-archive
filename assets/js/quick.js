@@ -130,7 +130,7 @@
     var hd = el('div', 'bgadj-h'); hd.appendChild(el('h3', '', '調整背景'));
     var fold = el('button', 'btn ghost sm', '收合'); fold.type = 'button';
     fold.onclick = function () { var c = pn.classList.toggle('folded'); fold.textContent = c ? '展開' : '收合'; };
-    hd.appendChild(fold); pn.appendChild(hd);
+    fold.className = 'btn ghost sm bgfold'; pn.appendChild(hd);   // 收合鈕放在下方按鈕列的最右邊
     function apply() {
       bg.style.opacity = v.op / 100;
       var z = v.z / 100, mm = v.fit === 'cover' ? 'max' : 'min';
@@ -179,7 +179,7 @@
     var reset = el('button', 'btn ghost sm', '回到預設'); reset.type = 'button';
     reset.title = '明顯程度 20%、置中、完整顯示、縮放 100%（按儲存才會生效）';
     reset.onclick = function () { v.op = 20; v.x = 50; v.y = 50; v.z = 100; v.fit = 'contain'; sync.forEach(function (f) { f(); }); apply(); };
-    act.appendChild(save); act.appendChild(reset); act.appendChild(cancel);
+    act.appendChild(save); act.appendChild(reset); act.appendChild(cancel); act.appendChild(fold);
     pn.appendChild(act); pn.appendChild(msg);
 
     // 拖曳移動、滾輪縮放：調整時蓋一層透明的拖曳區在頁面上

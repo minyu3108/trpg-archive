@@ -23,7 +23,7 @@ function update_latest_tag_web() {
     return preg_match('~^location:\s*\S*/releases/tag/([^\s/?#]+)~mi', $head, $m) ? urldecode($m[1]) : '';
 }
 
-/** 查最新版。回傳 [['tag','name','notes','zip','url']|null, 錯誤訊息|null]。成功的結果暫存 6 小時，失敗的 30 分鐘；$force 時重查 */
+/** 查最新版。回傳 [['tag','name','notes','zip','url','date']|null, 錯誤訊息|null]。成功的結果暫存 6 小時，失敗的 30 分鐘；$force 時重查 */
 function update_latest($force = false) {
     if (!$force) {
         $c = json_decode(setting('upd_cache', ''), true);
@@ -43,7 +43,7 @@ function update_latest($force = false) {
                 if (preg_match('/\.zip$/i', (string)($a['name'] ?? '')) && !empty($a['browser_download_url'])) { $zip = $a['browser_download_url']; break; }
             }
             if ($zip === '') $zip = $base . '/archive/refs/tags/' . rawurlencode($d['tag_name']) . '.zip';
-            return $save(['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? '')], null);
+            return $save(['tag' => (string)$d['tag_name'], 'name' => (string)($d['name'] ?? ''), 'notes' => (string)($d['body'] ?? ''), 'zip' => $zip, 'url' => (string)($d['html_url'] ?? ''), 'date' => substr((string)($d['published_at'] ?? ''), 0, 10)], null);
         }
     }
     // 2. API 不能用（常見是 403：同一個網路一小時內查太多次）：改從網頁轉址找標籤，下載該版本的原始碼 zip
@@ -112,4 +112,41 @@ function update_apply_file($tmp, $root) {
     }
     if ($fail) return [$n, '有 ' . count($fail) . ' 個檔案無法覆蓋（可能被其他程式鎖住）：' . implode('、', array_slice($fail, 0, 5))];
     return [$n, null];
+}
+
+/** 更新說明（GitHub Release 的 Markdown）轉成安全的 HTML：標題、粗體、斜體、行內程式碼、連結、清單、引用、分隔線。先全部跳脫，再套格式 */
+function md_simple($md) {
+    $inline = function ($t) {
+        $t = h($t);
+        $codes = [];
+        $t = preg_replace_callback('/`([^`]+)`/', function ($m) use (&$codes) { $codes[] = '<code>' . $m[1] . '</code>'; return "\x01" . (count($codes) - 1) . "\x02"; }, $t);
+        $t = preg_replace('/\*\*(.+?)\*\*|__(.+?)__/s', '<b>$1$2</b>', $t);
+        $t = preg_replace('/(?<![\*\w])\*([^\*\s][^\*]*?)\*(?!\*)/', '<i>$1</i>', $t);
+        $t = preg_replace('/~~(.+?)~~/', '<s>$1</s>', $t);
+        $t = preg_replace('/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/', '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>', $t);
+        $t = preg_replace('/(?<!["\'>=])\b(https?:\/\/[^\s<]+[^\s<.,;:!?)])/', '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>', $t);
+        return preg_replace_callback('/\x01(\d+)\x02/', function ($m) use ($codes) { return $codes[(int)$m[1]]; }, $t);
+    };
+    $out = []; $list = ''; $para = [];
+    $flushP = function () use (&$out, &$para, $inline) { if ($para) { $out[] = '<p>' . implode('<br>', array_map($inline, $para)) . '</p>'; $para = []; } };
+    $flushL = function () use (&$out, &$list) { if ($list !== '') { $out[] = '</' . $list . '>'; $list = ''; } };
+    $inCode = false; $code = [];
+    foreach (preg_split('/\r\n|\n|\r/', (string)$md) as $line) {
+        if (preg_match('/^\s*```/', $line)) {
+            if ($inCode) { $out[] = '<pre>' . h(implode("\n", $code)) . '</pre>'; $code = []; $inCode = false; }
+            else { $flushP(); $flushL(); $inCode = true; }
+            continue;
+        }
+        if ($inCode) { $code[] = $line; continue; }
+        if (trim($line) === '') { $flushP(); $flushL(); continue; }
+        if (preg_match('/^(#{1,6})\s+(.*)$/', $line, $m)) { $flushP(); $flushL(); $n = min(6, strlen($m[1]) + 2); $out[] = "<h$n>" . $inline($m[2]) . "</h$n>"; continue; }
+        if (preg_match('/^\s*([-*_])(\s*\1){2,}\s*$/', $line)) { $flushP(); $flushL(); $out[] = '<hr>'; continue; }
+        if (preg_match('/^\s*[-*+]\s+(.*)$/', $line, $m)) { $flushP(); if ($list !== 'ul') { $flushL(); $out[] = '<ul>'; $list = 'ul'; } $out[] = '<li>' . $inline($m[1]) . '</li>'; continue; }
+        if (preg_match('/^\s*\d+[.)]\s+(.*)$/', $line, $m)) { $flushP(); if ($list !== 'ol') { $flushL(); $out[] = '<ol>'; $list = 'ol'; } $out[] = '<li>' . $inline($m[1]) . '</li>'; continue; }
+        if (preg_match('/^>\s?(.*)$/', $line, $m)) { $flushP(); $flushL(); $out[] = '<blockquote>' . $inline($m[1]) . '</blockquote>'; continue; }
+        $flushL(); $para[] = trim($line);
+    }
+    if ($inCode) $out[] = '<pre>' . h(implode("\n", $code)) . '</pre>';
+    $flushP(); $flushL();
+    return implode("\n", $out);
 }

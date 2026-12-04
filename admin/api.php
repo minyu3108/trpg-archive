@@ -96,6 +96,9 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'story_pick':    // 故事配圖：與目前標籤相關的圖片（all=1 則列出全部）
+            $rows = story_image_candidates($chars, $sc, !empty($_POST['all']));
+            json_out(['ok' => true, 'imgs' => array_map(function ($r) { return ['id' => (int)$r['id'], 'thumb' => img_url($r), 'title' => $r['title'], 'kind' => isset(KINDS[$r['kind']]) ? KINDS[$r['kind']] : '', 'nsfw' => (int)$r['nsfw']]; }, $rows)]);
         case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
             $cid = (int)($_POST['char'] ?? 0);
             if (isset($_POST['fit'])) db()->prepare('UPDATE characters SET bg_fit = ? WHERE id = ?')->execute([$_POST['fit'] === 'contain' ? 'contain' : 'cover', $cid]);

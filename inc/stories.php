@@ -51,6 +51,7 @@ function save_story($id, array $d) {
     }
     if (array_key_exists('chars', $d)) tag_story($id, (array)$d['chars']);
     if (array_key_exists('sc', $d)) tag_story_scenarios($id, $d['sc']);
+    if (array_key_exists('sim', $d)) save_story_images($id, $d['sim']);
     return [$id, null];
 }
 
@@ -106,4 +107,88 @@ function story_href($s) {
 }
 function story_date($s) {
     return $s['written_at'] ? $s['written_at'] : substr((string)$s['created_at'], 0, 10);
+}
+
+
+const STORY_IMG_POS = ['bg' => '整頁背景', 'top' => '上方', 'right' => '右側', 'inline' => '插在文字中'];
+
+/** 故事的配圖（依順序）；每列：id、image_id、pos、para、size，加上圖片的 file／thumb／title／nsfw */
+function story_images_get($sid) {
+    $st = db()->prepare('SELECT si.id, si.image_id, si.pos, si.para, si.size, i.file, i.thumb, i.title, i.nsfw
+        FROM story_images si JOIN images i ON i.id = si.image_id WHERE si.story_id = ? ORDER BY si.sort_order, si.id');
+    $st->execute([(int)$sid]);
+    return $st->fetchAll();
+}
+
+/** 取代某則故事的配圖。$list：陣列，或 JSON 字串；每項 {image_id,pos,para,size} */
+function save_story_images($sid, $list) {
+    if (is_string($list)) { $list = json_decode($list, true); }
+    if (!is_array($list)) $list = [];
+    $pdo = db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM story_images WHERE story_id = ?')->execute([(int)$sid]);
+        $ins = $pdo->prepare('INSERT INTO story_images (story_id, image_id, pos, para, size, sort_order) SELECT ?, i.id, ?, ?, ?, ? FROM images i WHERE i.id = ?');
+        $n = 0;
+        foreach (array_slice($list, 0, 60) as $r) {
+            if (!is_array($r)) continue;
+            $pos = (isset($r['pos']) && $r['pos'] === 'left') ? 'top' : ((isset($r['pos']) && isset(STORY_IMG_POS[$r['pos']])) ? $r['pos'] : 'right');
+            $ins->execute([(int)$sid, $pos, max(0, min(999, (int)(isset($r['para']) ? $r['para'] : 0))), max(1, min(3, (int)(isset($r['size']) ? $r['size'] : 2))), $n++, (int)(isset($r['image_id']) ? $r['image_id'] : 0)]);
+        }
+        if ($own) $pdo->commit();
+    } catch (Exception $e) {
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/** 與標籤相關的圖片：標了這些角色，或這些劇本／活動的圖片（新的在前）。$all＝true 時不限標籤 */
+function story_image_candidates(array $charIds, array $scNames, $all = false, $limit = 300) {
+    $charIds = ids($charIds);
+    $w = []; $args = [];
+    if (!$all) {
+        if ($charIds) $w[] = 'i.id IN (SELECT image_id FROM image_characters WHERE character_id IN (' . implode(',', $charIds) . '))';
+        if ($scNames) {
+            $w[] = 'i.id IN (SELECT x.image_id FROM image_scenarios x JOIN scenarios z ON z.id = x.scenario_id WHERE z.name IN (' . implode(',', array_fill(0, count($scNames), '?')) . '))';
+            foreach ($scNames as $n) $args[] = $n;
+        }
+        if (!$w) return [];
+    }
+    $sql = 'SELECT i.id, i.file, i.thumb, i.title, i.kind, i.nsfw FROM images i' . ($w ? ' WHERE ' . implode(' OR ', $w) : '') . ' ORDER BY i.id DESC LIMIT ' . (int)$limit;
+    $st = db()->prepare($sql);
+    $st->execute($args);
+    return $st->fetchAll();
+}
+
+/** 前台：整理配圖。回傳 [背景html, 內文html, 上方html, 右欄html, 上方高度級別, 右欄寬度級別]
+ *  上方＝文章最上面一條橫幅；右側＝畫面右邊分出一欄（捲動時跟著走）；
+ *  插在文字中＝在內文打「[圖2]」（2＝配圖清單的第幾張）就會出現在那個位置；沒打標記的就放在設定的第 N 段後面。舊資料的「左側」當成「上方」 */
+function story_render_with_images($s, array $imgs) {
+    $bg = ''; $col = ['top' => '', 'right' => '']; $lv = ['top' => 0, 'right' => 0]; $inl = [];
+    foreach ($imgs as $k => $im) {
+        $nsfw = $im['nsfw'] ? ' nsfw' : '';
+        if ($im['pos'] === 'bg') {
+            if ($bg === '') $bg = '<div class="sbg' . $nsfw . '" style="background-image:url(\'' . h(img_url($im, false)) . '\')" aria-hidden="true"></div>';
+        } elseif ($im['pos'] === 'inline') {
+            $inl[$k + 1] = ['para' => (int)$im['para'], 'html' => '<figure class="sfig c s' . (int)$im['size'] . $nsfw . '"><img src="' . h(img_url($im, (int)$im['size'] < 3)) . '" alt="' . h($im['title']) . '" loading="lazy"></figure>'];
+        } else {
+            $p = $im['pos'] === 'right' ? 'right' : 'top';
+            $col[$p] .= '<figure class="sfig' . $nsfw . '"><img src="' . h(img_url($im, false)) . '" alt="' . h($im['title']) . '" loading="lazy"></figure>';
+            $lv[$p] = max($lv[$p], (int)$im['size']);
+        }
+    }
+    $html = rich_render((string)$s['body']);
+    $used = [];
+    $rep = function ($m) use ($inl, &$used) {
+        $n = (int)$m[1];
+        if (!isset($inl[$n])) return '';
+        $used[$n] = true;
+        return $inl[$n]['html'];
+    };
+    $html = preg_replace_callback('/<p[^>]*>\s*\[圖(\d+)\]\s*<\/p>/u', $rep, $html);
+    $html = preg_replace_callback('/\[圖(\d+)\]/u', $rep, $html);
+    $at = [];
+    foreach ($inl as $n => $x) if (empty($used[$n])) { $at[$x['para']] = (isset($at[$x['para']]) ? $at[$x['para']] : '') . $x['html']; }
+    return [$bg, rich_insert_after($html, $at), $col['top'], $col['right'], $lv['top'], $lv['right']];
 }

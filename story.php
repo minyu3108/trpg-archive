@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/inc/boot.php';
+require_once __DIR__ . '/inc/images.php';
 
 $id = (int)($_GET['id'] ?? 0);
 $st = db()->prepare('SELECT * FROM stories WHERE id = ?');
@@ -17,9 +18,15 @@ attach_story_chars($one);
 attach_story_scenarios($one);
 $s = $one[0];
 
+list($sbg, $bodyHtml, $colT, $colR, $lvT, $lvR) = story_render_with_images($s, story_images_get($id));
+
 page_head($s['title'], ['active' => 'stories']);
+echo $sbg;
 ?>
 <p class="crumb"><a href="<?= h(url('stories.php')) ?>">‹ 全部故事</a></p>
+<div class="swrap">
+<div class="smain">
+<?php if ($colT !== ''): ?><div class="stop h<?= $lvT ?>"><?= $colT ?></div><?php endif; ?>
 <article class="reader">
   <h1><?= h($s['title']) ?></h1>
   <div class="smeta">
@@ -32,10 +39,13 @@ page_head($s['title'], ['active' => 'stories']);
     <?php if (is_admin()): ?><a class="btn ghost" href="<?= h(url('admin/story.php?id=' . $id)) ?>">編輯</a><?php endif; ?>
   </div>
   <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
-  <?php if (trim((string)$s['body']) !== ''): ?>
+  <?php if ($bodyHtml !== ''): ?>
   <div class="story-body">
-    <?= rich_render($s['body']) ?>
+    <?= $bodyHtml ?>
   </div>
   <?php endif; ?>
 </article>
+</div>
+<?php if ($colR !== ''): ?><aside class="sside r w<?= $lvR ?>"><?= $colR ?></aside><?php endif; ?>
+</div>
 <?php page_foot(); ?>

@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../inc/boot.php';
+require_once __DIR__ . '/../inc/images.php';
 require_admin();
 
 $id = (int)($_GET['id'] ?? 0);
@@ -16,6 +17,7 @@ if ($id) {
     $scText = implode('、', sc_names($one[0]['sc']));
     $selected = array_map(function ($x) { return $x['id']; }, $one[0]['chars']);
 }
+$simInit = $id ? array_map(function ($r) { return ['image_id' => (int)$r['image_id'], 'pos' => $r['pos'], 'para' => (int)$r['para'], 'size' => (int)$r['size'], 'thumb' => img_url($r), 'title' => $r['title']]; }, story_images_get($id)) : [];
 $v = $s ?: ['title' => '', 'url' => '', 'summary' => '', 'body' => '', 'written_at' => ''];
 $err = '';
 if (!isset($scText)) $scText = '';
@@ -39,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'summary' => (string)($_POST['summary'] ?? ''), 'body' => (string)($_POST['body'] ?? ''),
             'written_at' => (string)($_POST['written_at'] ?? ''), 'chars' => ids($_POST['chars'] ?? []),
             'sc' => parse_pl((string)($_POST['sc'] ?? '')),
+            'sim' => (string)($_POST['sim'] ?? '[]'),
         ];
         $scText = (string)($_POST['sc'] ?? '');
         $selected = $v['chars'];
@@ -52,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sim'])) { $d = json_decode((string)$_POST['sim'], true); if (is_array($d) && $err !== '') $simInit = $d; }
 page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 'stories']);
 ?>
 <p class="crumb"><a href="<?= h(url('admin/stories.php')) ?>">‹ 故事列表</a><?php if ($s): ?>　<a href="<?= h(url('story.php?id=' . $id)) ?>">前台頁面 ↗</a><?php endif; ?></p>
@@ -66,6 +70,12 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
   <label>外部連結（Google 文件、噗浪、AO3 等，選填）<input name="url" type="url" value="<?= h($v['url']) ?>" placeholder="https://…"></label>
   <label>日期（選填，列表依日期排序；沒填就用建立日）<input name="written_at" type="date" value="<?= h((string)$v['written_at']) ?>"></label>
   <label>簡介（選填，會顯示在列表上）<textarea name="summary" rows="3"><?= h($v['summary']) ?></textarea></label>
+  <div class="field simbox" id="simBox" data-init="<?= h(json_encode($simInit, JSON_UNESCAPED_UNICODE)) ?>">
+    <span class="lbl">配圖（選填）：從跟標籤相關的圖片挑，可以當整頁背景、放在文字左側／右側，或插在文字中間</span>
+    <div class="siml"></div>
+    <div class="actions"><button type="button" class="btn sm" id="simAdd">＋ 加一張圖</button></div>
+    <input type="hidden" name="sim" value="[]">
+  </div>
   <?= rich_editor_field('body', '站內全文（選填；有填的話，列表會連到站內閱讀頁。上方工具列可以改粗體、顏色、字級、標題等）', $v['body'], ['class' => 'story-body', 'sep' => 'p', 'file' => true, 'rows' => 18]) ?>
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
@@ -77,4 +87,4 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
 <?php endif; ?>
 <?= scenario_datalist() ?>
 <?= chars_for_js() ?>
-<?php page_foot(['assets/js/admin.js', 'assets/js/richedit.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/richedit.js', 'assets/js/storyimg.js']); ?>

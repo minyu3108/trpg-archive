@@ -2,6 +2,15 @@
 (function () {
   'use strict';
 
+  // 安卓：選圖時若只接受 image/*，Chrome 會開「相片挑選器」，檔名會變成 1000047145 這種編號。
+  // 在接受類型裡多加一個不存在的類型，就會改開系統的檔案挑選器，保留原本的檔名（檔名裡的日期、角色名稱才讀得到）。
+  if (/Android/i.test(navigator.userAgent)) {
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'INPUT' && t.type === 'file' && t.accept === 'image/*') t.accept = 'image/*,android/keepfilename';
+    }, true);
+  }
+
   // 依 data-q（文字）與 data-pl（PL 編號，逗號分隔）即時過濾角色牆、後台角色表
   var q = document.getElementById('q');
   var bar = document.getElementById('plbar');

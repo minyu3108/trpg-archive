@@ -36,6 +36,19 @@ $totalImgs = (int)$pdo->query('SELECT COUNT(*) FROM images')->fetchColumn();
 $totalStories = (int)$pdo->query('SELECT COUNT(*) FROM stories')->fetchColumn();
 $err = '';
 
+// 預估大小用：每張圖的檔案大小、類型、標了哪些角色（只算本機檔案）
+$estImgs = []; $estOther = [];
+$charOk = []; foreach ($chars as $c) $charOk[(int)$c['id']] = true;
+$cidOf = [];
+foreach ($pdo->query('SELECT image_id, character_id FROM image_characters') as $t) if (isset($charOk[(int)$t['character_id']])) $cidOf[(int)$t['image_id']][] = (int)$t['character_id'];
+foreach ($pdo->query('SELECT id, file, kind FROM images') as $r) {
+    $rel = (string)$r['file'];
+    $sz = (img_rel_ok($rel) && is_file(ROOT . '/' . $rel)) ? (int)filesize(ROOT . '/' . $rel) : 0;
+    $estImgs[] = [$sz, $r['kind'], isset($cidOf[(int)$r['id']]) ? $cidOf[(int)$r['id']] : []];
+}
+$backupBytes = 0;
+foreach (backup_upload_files(ROOT) as $rel) $backupBytes += (int)@filesize(ROOT . '/' . $rel);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_ok()) {
         $err = '頁面已過期，請重新整理再試';
@@ -98,9 +111,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $folder[$cid] = $n;
                     }
                     if ($useChars) {
-                        $st = $pdo->query('SELECT i.*, ic.character_id AS cid FROM images i JOIN image_characters ic ON ic.image_id = i.id
-                            WHERE ic.character_id IN (' . implode(',', array_keys($useChars)) . ') AND i.kind IN (' . $kindIn . ') ORDER BY i.id');
-                        foreach ($st as $r) $jobs[] = [$folder[(int)$r['cid']], $r];
+                        $st = $pdo->query('SELECT i.*, ic.character_id AS cid FROM images i JOIN image_characters ic ON ic.image_id = i.id JOIN characters cc ON cc.id = ic.character_id
+                            WHERE ic.character_id IN (' . implode(',', array_keys($useChars)) . ') AND i.kind IN (' . $kindIn . ') ORDER BY i.id, cc.sort_order, cc.id');
+                        $seenImg = [];
+                        foreach ($st as $r) {
+                            if (!empty($_POST['single'])) { if (isset($seenImg[(int)$r['id']])) continue; $seenImg[(int)$r['id']] = true; }   // 多位角色的圖只放第一位
+                            $jobs[] = [$folder[(int)$r['cid']], $r];
+                        }
                     }
                     if (!empty($_POST['untagged'])) {
                         $st = $pdo->query('SELECT i.* FROM images i WHERE NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id) AND i.kind IN (' . $kindIn . ') ORDER BY i.id');
@@ -265,10 +282,12 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'export']);
       </div>
       <label class="check"><input type="checkbox" name="kind_sub" value="1"> 再依類型分子資料夾</label>
       <label class="check" title="舊圖片沒有留下檔名，會用標題代替"><input type="checkbox" name="orig_name" value="1"> 使用原本的檔名</label>
+      <label class="check" title="預設會複製到每位角色的資料夾"><input type="checkbox" name="single" value="1"> 多位角色共用的圖只放一份（放在排序最前面的那位角色的資料夾）</label>
       <label class="check"><input type="checkbox" name="untagged" value="1" checked> 包含未標記角色的圖片</label>
     </fieldset>
   </div>
 
+  <p class="dim" id="estimate"></p>
   <div class="actions"><button class="btn primary big" id="dlBtn">下載完整備份 .zip</button></div>
 </form>
 <style>
@@ -283,6 +302,34 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'export']);
 </style>
 <script>
 (function () {
+  var IMGS = <?= json_encode($estImgs) ?>, BACKUP = <?= (int)$backupBytes ?>;
+  var form = document.getElementById('expForm'), out = document.getElementById('estimate');
+  function fmt(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+  function calc() {
+    var folder = form.querySelector('input[name=mode][value=folder]').checked;
+    if (!folder) { out.textContent = '預估大小：約 ' + fmt(BACKUP + 200 * 1024) + '（圖片與縮圖原樣放入，不壓縮，加上資料）'; return; }
+    var what = [].map.call(form.querySelectorAll('input[name="what[]"]:checked'), function (i) { return i.value; });
+    var total = 60 * 1024;   // 文字資料大約的份量
+    var note = '';
+    if (what.indexOf('images') >= 0) {
+      var all = form.querySelector('input[name=scope][value=all]').checked;
+      var sel = {}; [].forEach.call(form.querySelectorAll('input[name="chars[]"]:checked'), function (i) { sel[i.value] = true; });
+      var kinds = {}; [].forEach.call(form.querySelectorAll('input[name="kinds[]"]:checked'), function (i) { kinds[i.value] = true; });
+      var single = form.querySelector('input[name=single]').checked, un = form.querySelector('input[name=untagged]').checked, n = 0, dup = 0;
+      IMGS.forEach(function (im) {
+        if (!kinds[im[1]]) return;
+        var cnt = all ? im[2].length : im[2].filter(function (c) { return sel[c]; }).length;
+        if (cnt > 1 && single) cnt = 1;
+        if (!im[2].length && un) cnt = 1;
+        if (cnt > 0) { total += im[0] * cnt; n += cnt; if (cnt > 1) dup += cnt - 1; }
+      });
+      note = '，共 ' + n + ' 張' + (dup ? '（有多位角色的圖片會在每位角色的資料夾各放一份，已算進去）' : '');
+    }
+    out.textContent = '預估大小：約 ' + fmt(total) + note;
+  }
+  form.addEventListener('change', calc); calc();
+})();
+(function () {
   var opts = document.getElementById('folderOpts'), btn = document.getElementById('dlBtn');
   function mode() {
     var folder = document.querySelector('input[name=mode][value=folder]').checked;
@@ -295,7 +342,7 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'export']);
 (function () {
   var boxes = [].slice.call(document.querySelectorAll('.exp-chars input'));
   var sel = document.querySelector('input[name=scope][value=sel]');
-  function all(v) { boxes.forEach(function (b) { b.checked = v; }); if (v) sel.checked = true; }
+  function all(v) { boxes.forEach(function (b) { b.checked = v; }); if (v) sel.checked = true; document.getElementById('expForm').dispatchEvent(new Event('change', { bubbles: true })); }
   document.getElementById('selAll').onclick = function (e) { e.preventDefault(); all(true); };
   document.getElementById('selNone').onclick = function (e) { e.preventDefault(); all(false); };
   boxes.forEach(function (b) { b.addEventListener('change', function () { if (b.checked) sel.checked = true; }); });

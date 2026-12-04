@@ -30,6 +30,7 @@ $rows = db()->query(
 )->fetchAll();
 attach_players($rows);
 $players = all_players();
+$noPl = 0; foreach ($rows as $c) if (!$c['pl']) $noPl++;
 page_head('角色管理', ['admin' => true, 'active' => 'chars']);
 ?>
 <div class="head-row">
@@ -44,6 +45,14 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
 <?php if (!$rows): ?>
   <p class="empty">還沒有角色。<a href="<?= h(url('admin/import.php')) ?>">整批新增</a>或<a href="<?= h(url('admin/character.php')) ?>">新增一位</a>。</p>
 <?php else: ?>
+<?php if ($players): ?>
+<div class="plbar" id="plbar">
+  <span class="dim">PL</span>
+  <button type="button" class="chip on" data-pl="">全部 <i><?= count($rows) ?></i></button>
+  <?php foreach ($players as $p): ?><button type="button" class="chip" data-pl="<?= (int)$p['id'] ?>"><?= h($p['name']) ?> <i><?= (int)$p['n'] ?></i></button><?php endforeach; ?>
+  <?php if ($noPl): ?><button type="button" class="chip" data-pl="none">未設定 <i><?= (int)$noPl ?></i></button><?php endif; ?>
+</div>
+<?php endif; ?>
 <form method="post" id="bulkForm">
   <?= csrf_field() ?><input type="hidden" name="action" value="bulk_pl">
   <div class="bulkbar" id="bulkbar" hidden>
@@ -59,7 +68,8 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
       $pic = $c['p_file'] ? asset($c['p_thumb'] ?: $c['p_file']) : '';
       $hasSheet = preg_match('#^https?://#i', $c['sheet_url']);
   ?>
-  <a class="accard" href="<?= h(url('admin/character.php?id=' . (int)$c['id'])) ?>" data-q="<?= h(mb_strtolower($c['name'] . ' ' . $c['name_sub'] . ' ' . implode(' ', pl_names($c['pl'])))) ?>">
+  <?php $plIds = implode(',', array_map(function ($x) { return (int)$x['id']; }, $c['pl'])); ?>
+  <a class="accard" data-pl="<?= h($plIds) ?>" href="<?= h(url('admin/character.php?id=' . (int)$c['id'])) ?>" data-q="<?= h(mb_strtolower($c['name'] . ' ' . $c['name_sub'] . ' ' . implode(' ', pl_names($c['pl'])))) ?>">
     <input type="checkbox" class="acsel" name="sel[]" form="bulkForm" value="<?= (int)$c['id'] ?>" aria-label="選取 <?= h($c['name']) ?>">
     <span class="acpic"><?php if ($pic): ?><img src="<?= h($pic) ?>" alt="" loading="lazy"><?php else: ?><span class="ph"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?></span>
     <span class="acbody">

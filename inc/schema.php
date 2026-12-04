@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 20;
+const SCHEMA_VER = 22;
 
 function schema_sql() {
     return [
@@ -166,6 +166,19 @@ function schema_sql() {
             CONSTRAINT fk_vs_video FOREIGN KEY (video_id) REFERENCES videos (id) ON DELETE CASCADE,
             CONSTRAINT fk_vs_scen FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 22：故事配圖（整頁背景／左側／右側／插在文字中間）
+        "CREATE TABLE IF NOT EXISTS story_images (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            story_id INT UNSIGNED NOT NULL,
+            image_id INT UNSIGNED NOT NULL,
+            pos VARCHAR(8) NOT NULL DEFAULT 'right',
+            para SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            size TINYINT UNSIGNED NOT NULL DEFAULT 2,
+            sort_order INT NOT NULL DEFAULT 0,
+            KEY idx_si_story (story_id, sort_order),
+            CONSTRAINT fk_si_story FOREIGN KEY (story_id) REFERENCES stories (id) ON DELETE CASCADE,
+            CONSTRAINT fk_si_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
 
@@ -216,6 +229,8 @@ function run_schema(PDO $pdo) {
         $pdo->exec("UPDATE characters SET is_other = 1, sort_order = 999999 WHERE name = '其他' ORDER BY id LIMIT 1");   // 已經自己建過同名的，就直接沿用
         if (!(int)$pdo->query('SELECT COUNT(*) FROM characters WHERE is_other = 1')->fetchColumn()) $pdo->exec("INSERT INTO characters (name, sort_order, is_other) VALUES ('其他', 999999, 1)");
     }
+    // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
+    try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);
 }
 
