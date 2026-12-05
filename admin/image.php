@@ -84,7 +84,7 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
     <?php endif; ?>
 
     <form method="post" class="inline mt" onsubmit="return confirm('確定刪除這張圖片？本機檔案也會一併刪除。');">
-      <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm danger">刪除這張圖片</button>
+      <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm icx danger" title="刪除這張圖片"><?= icon('trash', 15) ?>刪除</button>
     </form>
   </div>
 </div>

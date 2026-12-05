@@ -34,10 +34,10 @@ echo $sbg;
     <?php foreach ($s['chars'] as $ch): ?><a class="pl" href="<?= h(url('character.php?id=' . (int)$ch['id'])) ?>"><?= h($ch['name']) ?></a><?php endforeach; ?>
     <?php foreach ($s['sc'] as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?>
   </div>
-  <div class="actions">
-    <?php if ($s['url'] !== ''): ?><a class="btn primary" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer">開啟外部連結 ↗</a><?php endif; ?>
-    <?php if (is_admin()): ?><a class="btn ghost" href="<?= h(url('admin/story.php?id=' . $id)) ?>">編輯</a><?php endif; ?>
-  </div>
+  <?php if ($s['url'] !== '' || is_admin()): ?><div class="actions cacts">
+    <?php if ($s['url'] !== ''): ?><a class="btn primary csheet" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer" title="開啟外部連結（新分頁）" aria-label="開啟外部連結"><?= icon('ext') ?></a><?php endif; ?>
+    <?php if (is_admin()): ?><span class="ibar"><a class="ib" href="<?= h(url('admin/story.php?id=' . $id)) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 17) ?></a></span><?php endif; ?>
+  </div><?php endif; ?>
   <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
   <?php if ($bodyHtml !== ''): ?>
   <div class="story-body">

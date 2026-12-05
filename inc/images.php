@@ -25,6 +25,20 @@ function image_ext_from_type($t) {
     return '';
 }
 
+/** AVIF：PHP 7.3 的 getimagesize 認不得，自己看檔頭。是 AVIF 就回傳 [寬, 高]（讀不到尺寸時是 0），不是就回傳 null */
+function avif_size($path) {
+    $h = @fopen($path, 'rb');
+    if (!$h) return null;
+    $head = (string)fread($h, 262144);
+    fclose($h);
+    if (substr($head, 4, 4) !== 'ftyp') return null;
+    $brands = substr($head, 8, max(0, unpack('N', substr($head, 0, 4))[1] - 8));
+    if (strpos($brands, 'avif') === false && strpos($brands, 'avis') === false) return null;
+    $i = strpos($head, 'ispe');   // 圖片尺寸放在 ispe 區塊：版本(4) 寬(4) 高(4)
+    if ($i === false || strlen($head) < $i + 16) return [0, 0];
+    return [unpack('N', substr($head, $i + 8, 4))[1], unpack('N', substr($head, $i + 12, 4))[1]];
+}
+
 /** 把暫存檔存進 uploads/年月/ ，檔名隨機。回傳 ['path'=>相對路徑, 'err'=>錯誤訊息] */
 /** 存檔用的檔名：保留原本的圖片名稱（只留文字、數字與少數符號），後面加 6 碼隨機字尾避免重名 */
 function stored_base($orig) {
@@ -36,9 +50,12 @@ function stored_base($orig) {
 }
 function store_image_file($tmp, $isUpload, $orig = '') {
     $info = @getimagesize($tmp);
-    if (!$info) return ['path' => null, 'err' => '這不是可辨識的圖片檔'];
-    $ext = image_ext_from_type($info[2]);
-    if ($ext === '') return ['path' => null, 'err' => '不支援的圖片格式（支援 JPG、PNG、GIF、WebP）'];
+    if (!$info && avif_size($tmp) !== null) $ext = 'avif';   // AVIF 照原檔存；伺服器做不出縮圖，前台直接顯示原圖
+    else {
+        if (!$info) return ['path' => null, 'err' => '這不是可辨識的圖片檔'];
+        $ext = image_ext_from_type($info[2]);
+        if ($ext === '') return ['path' => null, 'err' => '不支援的圖片格式（支援 JPG、PNG、GIF、WebP、AVIF）'];
+    }
     $sub = date('Ym');
     $dir = ROOT . '/uploads/' . $sub;
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
@@ -295,7 +312,7 @@ function auto_portrait($imageId, $kind, array $chars) {
 
 function delete_image_files($row) {
     foreach ([$row['file'], $row['thumb']] as $p) {
-        if ($p !== '' && preg_match('#^uploads/\d{6}/[^/\\\\:*?"<>|]+\.(jpg|png|gif|webp)$#u', $p)) {
+        if ($p !== '' && preg_match('#^uploads/\d{6}/[^/\\\\:*?"<>|]+\.(jpg|png|gif|webp|avif)$#u', $p)) {
             $abs = ROOT . '/' . $p;
             if (is_file($abs)) @unlink($abs);
         }

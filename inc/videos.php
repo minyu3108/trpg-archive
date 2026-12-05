@@ -129,7 +129,7 @@ function video_card_html($v, $admin) {
        . '<span class="dim">' . h($v['shot_at'] ? $v['shot_at'] : substr((string)$v['created_at'], 0, 10)) . '</span>';
     foreach ($v['sc'] as $x) $o .= '<a class="sc-tag" href="' . h(url('scenario.php?id=' . (int)$x['id'])) . '"># ' . h($x['name']) . '</a>';
     foreach ($v['chars'] as $c) $o .= '<a class="pl" href="' . h(url('character.php?id=' . (int)$c['id'])) . '">' . h($c['name']) . '</a>';
-    if ($admin) $o .= '<a class="dim" href="' . h(url('admin/video.php?id=' . (int)$v['id'])) . '">編輯</a>';
+    if ($admin) $o .= '<a class="dim icl" href="' . h(url('admin/video.php?id=' . (int)$v['id'])) . '" title="編輯" aria-label="編輯">' . icon('pen', 14) . '</a>';
     $o .= '</div>';
     if (trim((string)$v['note']) !== '') $o .= '<p class="sum">' . h(mb_strimwidth(trim($v['note']), 0, 140, '…', 'UTF-8')) . '</p>';
     return $o . '</div></article>';

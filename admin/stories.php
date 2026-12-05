@@ -40,9 +40,9 @@ page_head('故事管理', ['admin' => true, 'active' => 'stories']);
     <option value="none" <?= $f['sc'] === 'none' ? 'selected' : '' ?>>未標記劇本／活動</option>
     <?php foreach (all_scenarios() as $sc): ?><option value="<?= (int)$sc['id'] ?>" <?= $f['sc'] === (int)$sc['id'] ? 'selected' : '' ?>><?= h($sc['name']) ?> (<?= (int)$sc['ns'] ?>)</option><?php endforeach; ?>
   </select>
-  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、簡介或內文…">
-  <button class="btn">搜尋</button>
-  <?php if ($query): ?><a class="btn ghost" href="<?= h(url('admin/stories.php')) ?>">清除</a><?php endif; ?>
+  <input type="search" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、簡介或內文…（按 Enter）">
+  <button class="sr-only" tabindex="-1">搜尋</button>
+  <?php if ($query): ?><a class="fclear" href="<?= h(url('admin/stories.php')) ?>">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if (!$rows): ?>
@@ -56,12 +56,14 @@ page_head('故事管理', ['admin' => true, 'active' => 'stories']);
     <td><?php if ($s['chars']): ?><?= h(implode('、', array_map(function ($x) { return $x['name']; }, $s['chars']))) ?><?php else: ?><span class="bad">未標記</span><?php endif; ?></td>
     <td><?php if ($s['sc']): foreach ($s['sc'] as $x): ?><a class="sc-tag" href="<?= h(url('admin/stories.php?sc=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a> <?php endforeach; else: ?><span class="bad">未標記</span><?php endif; ?></td>
     <td class="dim"><?= h(story_date($s)) ?></td>
-    <td class="dim"><?= $s['has_body'] ? '站內全文' : '' ?><?= ($s['has_body'] && $s['url'] !== '') ? ' + ' : '' ?><?= $s['url'] !== '' ? '<a href="' . h($s['url']) . '" target="_blank" rel="noopener noreferrer">外部連結 ↗</a>' : '' ?></td>
+    <td class="dim"><?= $s['has_body'] ? '站內全文' : '' ?><?= ($s['has_body'] && $s['url'] !== '') ? ' + ' : '' ?><?= $s['url'] !== '' ? '<a class="icl" href="' . h($s['url']) . '" target="_blank" rel="noopener noreferrer" title="外部連結">外部 ' . icon('ext', 14) . '</a>' : '' ?></td>
     <td class="right">
-      <a class="btn sm" href="<?= h(url('admin/story.php?id=' . (int)$s['id'])) ?>">編輯</a>
-      <form method="post" class="inline" onsubmit="return confirm('確定刪除「<?= h(addslashes($s['title'])) ?>」？');">
+      <span class="ibar sm">
+        <a class="ib" href="<?= h(url('admin/story.php?id=' . (int)$s['id'])) ?>" title="編輯" aria-label="編輯"><?= icon('pen') ?></a>
+        <button class="ib ib-danger" form="sdel<?= (int)$s['id'] ?>" title="刪除" aria-label="刪除"><?= icon('trash') ?></button>
+      </span>
+      <form method="post" class="inline" id="sdel<?= (int)$s['id'] ?>" hidden onsubmit="return confirm('確定刪除「<?= h(addslashes($s['title'])) ?>」？');">
         <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
-        <button class="btn sm danger">刪除</button>
       </form>
     </td>
   </tr>

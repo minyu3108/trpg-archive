@@ -46,8 +46,8 @@ page_head('故事', ['active' => 'stories']);
       <span class="dim"><?= h(story_date($s)) ?></span>
       <?php foreach ($s['chars'] as $ch): ?><a class="pl" href="<?= h(url('stories.php?c=' . (int)$ch['id'])) ?>"><?= h($ch['name']) ?></a><?php endforeach; ?>
       <?php foreach ($s['sc'] as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?>
-      <?php if ($s['has_body'] && $s['url'] !== ''): ?><a class="dim" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer">外部連結 ↗</a><?php endif; ?>
-      <?php if ($admin): ?><a class="dim" href="<?= h(url('admin/story.php?id=' . (int)$s['id'])) ?>">編輯</a><?php endif; ?>
+      <?php if ($s['has_body'] && $s['url'] !== ''): ?><a class="dim icl" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer" title="外部連結" aria-label="外部連結"><?= icon('ext', 14) ?></a><?php endif; ?>
+      <?php if ($admin): ?><a class="dim icl" href="<?= h(url('admin/story.php?id=' . (int)$s['id'])) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 14) ?></a><?php endif; ?>
     </div>
     <?php if (trim((string)$s['summary']) !== ''): ?><p class="sum"><?= h(mb_strimwidth(trim($s['summary']), 0, 160, '…', 'UTF-8')) ?></p><?php endif; ?>
   </article>

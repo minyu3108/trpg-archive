@@ -59,7 +59,7 @@ page_head($v ? '編輯 BGM' : '新增 BGM', ['admin' => true, 'active' => 'bgm']
 </form>
 <?php if ($v): ?>
 <form method="post" class="inline mt" onsubmit="return confirm('確定刪除這首 BGM 的紀錄？（不會影響 YouTube 上的影片）');">
-  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm danger">刪除這首 BGM</button>
+  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm icx danger" title="刪除這首 BGM"><?= icon('trash', 15) ?>刪除</button>
 </form>
 <?php endif; ?>
 <?= scenario_datalist() ?>

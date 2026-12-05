@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 28;
+const SCHEMA_VER = 29;
 
 function schema_sql() {
     return [
@@ -271,6 +271,13 @@ function run_schema(PDO $pdo) {
     // 版本 28：角色、劇本頁的相關連結可以排順序（0＝還沒排，排在最後）
     ensure_column($pdo, 'link_characters', 'sort', 'INT NOT NULL DEFAULT 0');
     ensure_column($pdo, 'link_scenarios', 'sort', 'INT NOT NULL DEFAULT 0');
+    // 版本 29：「素材」分成「元件」和「背景」；之前的素材都是當背景用的，改成背景
+    $pdo->exec("UPDATE images SET kind = 'bg' WHERE kind = 'material'");
+    foreach (['front_kind_default', 'admin_kind_default'] as $sk) {
+        $q = $pdo->prepare('SELECT v FROM settings WHERE k = ?'); $q->execute([$sk]);
+        $v = $q->fetchColumn();
+        if (is_string($v) && strpos($v, 'material') !== false) $pdo->prepare('UPDATE settings SET v = ? WHERE k = ?')->execute([str_replace('material', 'element,bg', $v), $sk]);
+    }
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);

@@ -1,7 +1,7 @@
 <?php
 /** 完整備份（匯出）與回檔（匯入）。備份檔 = backup.json（所有資料表）+ uploads/（圖片與縮圖原樣） */
 const BACKUP_FORMAT = 'trpg-archive-backup';
-const BACKUP_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+const BACKUP_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
 
 /** 要備份的資料表（不含 settings：後台密碼與資料庫版本不跟著走） */
 function backup_tables() {

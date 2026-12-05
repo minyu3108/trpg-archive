@@ -191,5 +191,50 @@
     if (yt && ytReady) yt.stopVideo();
     save(); render();
   });
+  // 拖曳移動：按住左邊的 ⠿（或歌名）拖到任何地方；位置記在瀏覽器裡，雙擊 ⠿ 回到右下角
+  (function () {
+    var grip = document.getElementById('bgmGrip'), now = document.getElementById('bgmNow'), view = document.getElementById('view');
+    var KEY = 'bgmPos', pos = null;
+    try { pos = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { pos = null; }
+    function narrow() { return window.innerWidth <= 520; }   // 手機寬度固定在下方，不拖曳
+    function place() {
+      if (!pos || narrow()) { dock.style.left = dock.style.top = ''; dock.style.right = dock.style.bottom = ''; return; }
+      var w = dock.offsetWidth, h = dock.offsetHeight;
+      var x = Math.max(4, Math.min(window.innerWidth - w - 4, pos.x * window.innerWidth));
+      var y = Math.max(4, Math.min(window.innerHeight - h - 4, pos.y * window.innerHeight));
+      dock.style.left = x + 'px'; dock.style.top = y + 'px'; dock.style.right = 'auto'; dock.style.bottom = 'auto';
+    }
+    var drag = null;
+    function start(e) {
+      if (narrow() || e.button !== 0) return;
+      e.preventDefault();
+      var r = dock.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      view.style.pointerEvents = 'none';   // 拖過網站內容時不要被 iframe 吃掉滑鼠
+      dock.classList.add('moving');
+    }
+    function move(e) {
+      if (!drag) return;
+      pos = { x: (e.clientX - drag.dx) / window.innerWidth, y: (e.clientY - drag.dy) / window.innerHeight };
+      place();
+    }
+    function end() {
+      if (!drag) return;
+      drag = null; view.style.pointerEvents = ''; dock.classList.remove('moving');
+      var r = dock.getBoundingClientRect();   // 存成畫面比例，視窗大小改變時位置也合理
+      pos = { x: r.left / window.innerWidth, y: r.top / window.innerHeight };
+      try { localStorage.setItem(KEY, JSON.stringify(pos)); } catch (e) {}
+    }
+    [grip, now].forEach(function (h) {
+      h.addEventListener('pointerdown', start); h.addEventListener('pointermove', move);
+      h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    });
+    grip.addEventListener('dblclick', function () { pos = null; try { localStorage.removeItem(KEY); } catch (e) {} place(); });
+    window.addEventListener('resize', place);
+    // 展開／收合或換歌讓高度改變時，確保整個播放器還在畫面內
+    new MutationObserver(function () { requestAnimationFrame(place); }).observe(dock, { attributes: true, childList: true, subtree: true, attributeFilter: ['hidden'] });
+    place();
+  })();
   render();   // 重新整理後還原佇列（瀏覽器不允許自動播放，要按播放才會出聲）
 })();

@@ -82,7 +82,7 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
 
 <?php if ($s): ?>
 <form method="post" class="inline mt" onsubmit="return confirm('確定刪除這則故事？');">
-  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm danger">刪除這則故事</button>
+  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm icx danger" title="刪除這則故事"><?= icon('trash', 15) ?>刪除</button>
 </form>
 <?php endif; ?>
 <?= scenario_datalist() ?>

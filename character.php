@@ -69,26 +69,9 @@ foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
 page_head($c['name']);
 ?>
 <?php if (!empty($c['bg_file'])):
-    // 背景：依圖片長寬比算出大小，縮放和位置才能在兩個方向都正確（拖曳、滑桿共用同一套算法）
-    $bgAr = 0;
-    if (preg_match('#^uploads/[A-Za-z0-9_./-]+$#', $c['bg_file']) && ($sz = @getimagesize(ROOT . '/' . $c['bg_file'])) && $sz[1] > 0) $bgAr = round($sz[0] / $sz[1], 4);
-    $bgFit = ($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover';
-    $bgZ = round(max(10, min(1000, (int)($c['bg_zoom'] ?? 100))) / 100, 2);
-    $bgX = (float)($c['bg_x'] ?? 50); $bgY = (float)($c['bg_y'] ?? 50); $bgPm = (int)($c['bg_pm'] ?? 0);
-    $mm = $bgFit === 'cover' ? 'max' : 'min';
-    $bgSize = $bgAr > 0 ? $mm . '(calc(100% * ' . $bgZ . '), calc(100vh * ' . round($bgZ * $bgAr, 4) . ')) auto' : $bgFit;
-    // 背景位置（和 quick.js 同一套算法）
-    //   新算法（bg_pm = 2）：50＝置中，0／100＝整張圖移出畫面左上／右下，範圍跟著圖片大小和縮放變寬
-    //   舊資料：bg_pm = 1 且完整顯示＝以畫面中央移動 1.6%／格；其他＝一般百分比
-    if ($bgPm === 2 && $bgAr > 0) {
-        $W = $mm . '(calc(100vw * ' . $bgZ . '), calc(100vh * ' . round($bgZ * $bgAr, 4) . '))';
-        $H = $mm . '(calc(100vw * ' . round($bgZ / $bgAr, 4) . '), calc(100vh * ' . $bgZ . '))';
-        $bgPos = 'calc(50% + ' . round(($bgX - 50) / 100, 4) . ' * (' . $W . ' + 100vw)) calc(50% + ' . round(($bgY - 50) / 100, 4) . ' * (' . $H . ' + 100vh))';
-    } elseif ($bgPm === 1 && $bgFit === 'contain') {
-        $bgPos = 'calc(50% + ' . round(($bgX - 50) * 1.6, 1) . 'vw) calc(50% + ' . round(($bgY - 50) * 1.6, 1) . 'vh)';
-    } else {
-        $bgPos = $bgX . '% ' . $bgY . '%';
-    }
+    // 背景：依圖片長寬比算出大小與位置（和全站背景、bgadjust.js 同一套算法）
+    $bgc = bg_css($c['bg_file'], $c['bg_fit'] ?? '', (int)($c['bg_zoom'] ?? 100), $c['bg_x'] ?? 50, $c['bg_y'] ?? 50, (int)($c['bg_pm'] ?? 0));
+    $bgAr = $bgc['ar']; $bgFit = $bgc['fit']; $bgSize = $bgc['size']; $bgPos = $bgc['pos'];
 ?><div class="cbg<?= $bgFit === 'contain' ? ' contain' : '' ?>" data-ar="<?= $bgAr ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-size:<?= $bgSize ?>;background-position:<?= $bgPos ?>" aria-hidden="true"></div><?php endif; ?>
 <div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
 <?php if ($prevC): ?><span class="cn-arrows">
@@ -118,7 +101,7 @@ page_head($c['name']);
     </div>
     <?php elseif ($scList): ?><p class="pls"><span class="dim">劇本／活動</span> <?php foreach ($scList as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
     <div class="actions cacts">
-      <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer" title="在新分頁開啟角色卡"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>角色卡<span class="ext">↗</span></a><?php endif; ?>
+      <?php if ($hasSheet): ?><a class="btn primary csheet" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer" title="開啟角色卡（新分頁）" aria-label="開啟角色卡"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="ext">↗</span></a><?php endif; ?>
       <span class="ibar" role="group" aria-label="更多">
         <a class="ib" href="<?= h(url('gallery.php?c=' . $id)) ?>" title="在圖庫中檢視" aria-label="在圖庫中檢視"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></a>
         <?php if (is_admin()): ?>
@@ -198,7 +181,15 @@ page_head($c['name']);
 <?php if (is_admin()):
     $pimgs = [];
     foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
-    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'imgs' => $pimgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    // 沒標角色的「元件」「背景」是大家共用的：每位角色的貼紙、背景選單都看得到；標了角色的只出現在那些角色這裡（已經在 $pimgs 裡）
+    $shared = function ($kind) {
+        $st = db()->prepare('SELECT i.* FROM images i WHERE i.kind = ? AND NOT EXISTS (SELECT 1 FROM image_characters ic WHERE ic.image_id = i.id) ORDER BY i.id DESC LIMIT 300');
+        $st->execute([$kind]); $out = [];
+        foreach ($st as $im) $out[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$kind], 'nsfw' => (int)$im['nsfw']];
+        return $out;
+    };
+    $els = $shared('element'); $bgs = $shared('bg');
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'imgs' => $pimgs, 'els' => $els, 'bgs' => $bgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
 <details class="relbox">

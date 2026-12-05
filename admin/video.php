@@ -57,7 +57,7 @@ page_head($v ? '編輯影片' : '新增影片', ['admin' => true, 'active' => 'v
 </form>
 <?php if ($v): ?>
 <form method="post" class="inline mt" onsubmit="return confirm('確定刪除這部影片的紀錄？（不會影響 YouTube 上的影片）');">
-  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm danger">刪除這筆影片紀錄</button>
+  <?= csrf_field() ?><input type="hidden" name="action" value="delete"><button class="btn sm icx danger" title="刪除這筆影片紀錄"><?= icon('trash', 15) ?>刪除</button>
 </form>
 <?php endif; ?>
 <?= scenario_datalist() ?>

@@ -27,13 +27,13 @@ page_head('圖庫', ['active' => 'gallery']);
 <div class="head-row"><h1>圖庫 <small><?= (int)$total ?> 張</small></h1>
   <div class="actions">
     <?php if (is_admin()): $aq = $query; unset($aq['g']); if (!isset($aq['kind'])) $aq['kind'] = $f['kind']; ?>
-    <a class="btn sm ghost" href="<?= h(url('admin/images.php') . '?' . http_build_query($aq)) ?>" title="用同樣的篩選條件打開後台圖片整理頁">在後台開啟</a>
+    <span class="ibar"><a class="ib" href="<?= h(url('admin/images.php') . '?' . http_build_query($aq)) ?>" title="在後台開啟（用同樣的篩選條件）" aria-label="在後台開啟"><?= icon('images', 17) ?></a></span>
     <?php endif; ?>
     <span class="viewsw" id="gview" role="group" aria-label="檢視方式">
-      <button type="button" data-view="" class="on" title="瀑布流（保留原比例）">瀑布流</button><button type="button" data-view="square" title="方格（統一裁成正方形）">方格</button><button type="button" data-view="big" title="大圖">大圖</button><button type="button" data-view="mini" title="緊密小圖">小圖</button>
+      <button type="button" data-view="" class="on" title="瀑布流（保留原比例）" aria-label="瀑布流"><?= icon('v-masonry') ?></button><button type="button" data-view="square" title="方格（統一裁成正方形）" aria-label="方格"><?= icon('v-grid') ?></button><button type="button" data-view="big" title="大圖" aria-label="大圖"><?= icon('v-big') ?></button><button type="button" data-view="mini" title="緊密小圖" aria-label="小圖"><?= icon('v-mini') ?></button>
     </span>
     <details class="dropmenu dispmenu">
-      <summary class="btn sm">⚙ 顯示</summary>
+      <summary class="btn sm icbtn" title="顯示設定" aria-label="顯示設定"><?= icon('gear') ?></summary>
       <div class="menu">
         <label class="check" title="只影響縮圖，點開大圖是清楚的；滑鼠移上去會暫時變清楚"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW 縮圖</label>
         <label class="check" title="勾選後，滑鼠移上去也不會自動變清楚"><input type="checkbox" data-nsfw-nohover> 滑過時不顯示</label>

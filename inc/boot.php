@@ -2,9 +2,9 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.14.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.15.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
-const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'other' => '其他'];
+const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
 require __DIR__ . '/schema.php';
 require __DIR__ . '/chars.php';
@@ -14,6 +14,7 @@ require __DIR__ . '/bgm.php';
 require_once __DIR__ . '/rich.php';
 require __DIR__ . '/scenarios.php';
 require __DIR__ . '/links.php';
+require __DIR__ . '/icons.php';
 require __DIR__ . '/sheets.php';
 require __DIR__ . '/meta.php';
 
@@ -97,6 +98,105 @@ function db() {
     }
     return $pdo;
 }
+/** 網站背景紋理（全部用 CSS 畫，不用圖片）。key＝存在設定裡的值，'' 是素色 */
+const TEXTURES = ['' => '素色', 'paper' => '紙紋', 'dots' => '點陣', 'grid' => '方格', 'glow' => '光暈', 'stars' => '星點'];
+function site_texture() {
+    try { $t = (string)setting('site_texture', ''); } catch (Throwable $e) { return ''; }   // 還沒設定資料庫（安裝頁）時就用素色
+    return isset(TEXTURES[$t]) ? $t : '';
+}
+
+/** 背景圖的 CSS（角色頁背景、全站背景共用同一套算法，和 assets/js/bgadjust.js 一致）。
+ *  $zoom：10–1000（%）；$pm：2＝新位置算法（50＝置中，0／100＝整張圖移出畫面），1＝舊的「完整顯示每格 1.6%」，0＝一般百分比 */
+function bg_css($file, $fit, $zoom, $x, $y, $pm) {
+    $ar = 0;
+    if (preg_match('#^uploads/[A-Za-z0-9_./\-\p{L}\p{N}()（）]+$#u', (string)$file) && is_file(ROOT . '/' . $file)) {
+        if (($sz = @getimagesize(ROOT . '/' . $file)) && $sz[1] > 0) $ar = round($sz[0] / $sz[1], 4);
+        else {
+            if (!function_exists('avif_size')) require_once __DIR__ . '/images.php';
+            $av = avif_size(ROOT . '/' . $file);
+            if ($av && $av[1] > 0) $ar = round($av[0] / $av[1], 4);
+        }
+    }
+    $fit = $fit === 'contain' ? 'contain' : 'cover';
+    $z = round(max(10, min(1000, (int)$zoom)) / 100, 2);
+    $x = (float)$x; $y = (float)$y; $pm = (int)$pm;
+    $mm = $fit === 'cover' ? 'max' : 'min';
+    $size = $ar > 0 ? $mm . '(calc(100% * ' . $z . '), calc(100vh * ' . round($z * $ar, 4) . ')) auto' : $fit;
+    if ($pm === 2 && $ar > 0) {
+        $W = $mm . '(calc(100vw * ' . $z . '), calc(100vh * ' . round($z * $ar, 4) . '))';
+        $H = $mm . '(calc(100vw * ' . round($z / $ar, 4) . '), calc(100vh * ' . $z . '))';
+        $pos = 'calc(50% + ' . round(($x - 50) / 100, 4) . ' * (' . $W . ' + 100vw)) calc(50% + ' . round(($y - 50) / 100, 4) . ' * (' . $H . ' + 100vh))';
+    } elseif ($pm === 1 && $fit === 'contain') {
+        $pos = 'calc(50% + ' . round(($x - 50) * 1.6, 1) . 'vw) calc(50% + ' . round(($y - 50) * 1.6, 1) . 'vh)';
+    } else {
+        $pos = $x . '% ' . $y . '%';
+    }
+    return ['ar' => $ar, 'fit' => $fit, 'size' => $size, 'pos' => $pos];
+}
+
+/** 全站背景圖（後台總覽設定）。沒有設定時回傳 null；角色頁有自己的背景圖時，CSS 會把這張藏起來 */
+function site_bg() {
+    static $r = false;
+    if ($r !== false) return $r;
+    $r = null;
+    try {
+        $id = (int)setting('site_bg_id', '0');
+        if ($id) {
+            $st = db()->prepare('SELECT id, file, thumb FROM images WHERE id = ?'); $st->execute([$id]);
+            if ($im = $st->fetch()) $r = ['id' => (int)$im['id'], 'url' => asset($im['file']), 'thumb' => asset($im['thumb'] ?: $im['file']), 'op' => max(3, min(100, (int)setting('site_bg_op', '18'))),
+                'x' => max(0, min(100, (float)setting('site_bg_x', '50'))), 'y' => max(0, min(100, (float)setting('site_bg_y', '50'))), 'z' => max(10, min(1000, (int)setting('site_bg_z', '100'))),
+                'fit' => setting('site_bg_fit', 'cover') === 'contain' ? 'contain' : 'cover', 'file' => $im['file']];
+            $r['css'] = bg_css($r['file'], $r['fit'], $r['z'], $r['x'], $r['y'], 2);
+        }
+    } catch (Throwable $e) { $r = null; }
+    return $r;
+}
+
+/** <html> 上的個人化設定：介面不透明度、光暈、霧面、主題色（page_head 和播放器外殼 player.php 共用） */
+function html_root_attrs() {
+    $hs = []; if (($uo = ui_opacity()) < 100) $hs[] = '--ui-op:' . $uo . '%';
+    list($gk, $fb) = text_boost_k(); if ($gk > 0 && $gk !== 100) $hs[] = '--gk:' . round($gk / 100, 2); if ($fb > 0 && $fb !== 8) $hs[] = '--fb:' . $fb . 'px';
+    if (($acc = site_accent()) !== '') { $hs[] = '--accent-user:' . $acc; $hs[] = '--accent-ink-l:' . accent_ink($acc); $hs[] = '--accent-ink-d:' . accent_ink($acc, 0.22); }
+    $pl = panel_color('l'); $pd = panel_color('d');
+    if ($pl !== '') $hs[] = '--panel-user-l:' . $pl;
+    if ($pd !== '') $hs[] = '--panel-user-d:' . $pd;
+    return ($hs ? ' style="' . implode(';', $hs) . '"' : '') . (($tb = text_boost()) !== '' ? ' data-tb="' . $tb . '"' : '') . ($acc !== '' ? ' data-accent' : '')
+        . ($pl !== '' ? ' data-panel-l' : '') . ($pd !== '' ? ' data-panel-d' : '');
+}
+
+/** 主題色：自己挑的顏色（#rrggbb）；'' 表示用原本的綠色 */
+function site_accent() {
+    try { $c = strtolower((string)setting('accent', '')); } catch (Throwable $e) { return ''; }
+    return preg_match('/^#[0-9a-f]{6}$/', $c) ? $c : '';
+}
+/** 介面色（卡片、按鈕的底色）：淺色、深色模式各存一個；'' 表示用原本的顏色 */
+function panel_color($mode) {
+    try { $c = strtolower((string)setting($mode === 'd' ? 'panel_dark' : 'panel_light', '')); } catch (Throwable $e) { return ''; }
+    return preg_match('/^#[0-9a-f]{6}$/', $c) ? $c : '';
+}
+
+/** 主題色上面的字要用白字還是深字：看顏色亮度。$mixWhite＝先和白色混合的比例（深色模式會把主題色調亮一點） */
+function accent_ink($hex, $mixWhite = 0) {
+    $c = array_map(function ($i) use ($hex, $mixWhite) { $v = hexdec(substr($hex, $i, 2)); return $v + (255 - $v) * $mixWhite; }, [1, 3, 5]);
+    $l = (0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]) / 255;
+    return $l > 0.55 ? '#14201b' : '#fff';
+}
+
+/** 文字加強的強度：光暈倍率（%，0–250）、霧面模糊（px，0–30）；0＝不用 */
+function text_boost_k() {
+    try { return [max(0, min(250, (int)setting('glow_k', '100'))), max(0, min(30, (int)setting('frost_px', '8')))]; } catch (Throwable $e) { return [100, 8]; }
+}
+/** 由兩個強度決定要開哪些效果：glow／blur／frost（兩個都開）／''（都關） */
+function text_boost() {
+    list($gk, $fb) = text_boost_k();
+    return $gk > 0 ? ($fb > 0 ? 'frost' : 'glow') : ($fb > 0 ? 'blur' : '');
+}
+
+/** 介面不透明度（%）：卡片、按鈕的底色；100＝完全不透明 */
+function ui_opacity() {
+    try { return max(0, min(100, (int)setting('ui_op', '100'))); } catch (Throwable $e) { return 100; }
+}
+
 function setting($k, $d = '') {
     $st = db()->prepare('SELECT v FROM settings WHERE k = ?');
     $st->execute([$k]);
@@ -136,7 +236,7 @@ function page_head($title, $opt = []) {
     $nav = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    echo '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
+    echo '<!doctype html><html lang="zh-Hant"' . html_root_attrs() . '><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . h($full) . '</title>'
         . favicon_tags()
@@ -144,7 +244,9 @@ function page_head($title, $opt = []) {
         . '<script>(function(){try{if(window.top===window.self&&localStorage.getItem("shell")!=="off"&&!/[?&]noshell=1/.test(location.search)){location.replace(' . json_encode(url('player.php')) . '+"?u="+encodeURIComponent(location.pathname+location.search+location.hash))}}catch(e){}})();</script>'
         . '<script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(localStorage.getItem("nsfwBlur")==="0")document.documentElement.setAttribute("data-blur","off");if(localStorage.getItem("nsfwNoHover")==="1")document.documentElement.setAttribute("data-hover","off")}catch(e){}})();</script>'
         . '<link rel="stylesheet" href="' . h(url('assets/css/style.css')) . '?v=' . asset_v('assets/css/style.css') . '">'
-        . '</head><body' . ($admin ? ' class="is-admin"' : '') . '>';
+        . '</head><body' . ($admin ? ' class="is-admin"' : '') . (($tex = site_texture()) !== '' ? ' data-tex="' . $tex . '"' : '') . '>'
+        . (($sbg = site_bg()) ? '<div class="sitebg' . ($sbg['fit'] === 'contain' ? ' contain' : '') . '" data-ar="' . $sbg['css']['ar'] . '" style="background-image:url(\'' . h(str_replace("'", '%27', $sbg['url'])) . '\');opacity:' . round($sbg['op'] / 100, 2)
+            . ';background-size:' . $sbg['css']['size'] . ';background-position:' . $sbg['css']['pos'] . '"></div>' : '');
     echo '<header class="top"><div class="wrap bar"><a class="brand" href="' . h(url('')) . '">' . h(SITE_TITLE) . '</a><nav>';
     if ($admin) {
         $sep = '<span class="sep"></span>';
@@ -172,7 +274,7 @@ function page_foot($scripts = []) {
     // 登入狀態下，前台頁面也載入快速編輯所需的資料與腳本
     if (is_admin() && (empty($GLOBALS['admin_page']) || defined('ADMIN_VIEW'))) {
         echo chars_for_js();
-        $scripts = array_merge(['assets/js/admin.js', 'assets/js/quick.js'], $scripts);
+        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/quick.js'], $scripts);
     }
     echo '<script src="' . h(url('assets/js/app.js')) . '?v=' . asset_v('assets/js/app.js') . '"></script>';
     foreach ($scripts as $s) {

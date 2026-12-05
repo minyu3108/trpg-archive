@@ -80,7 +80,7 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
       <span class="dim"><?= $c['pl'] ? h(pl_first($c['pl'])) : '未設 PL' ?>・立繪 <?= (int)$c['img_count'] ?> 張</span>
       <?php if (!$pic || !$hasSheet): ?><span class="acmiss"><?= !$pic ? '<em>缺立繪</em>' : '' ?><?= !$hasSheet ? '<em>缺角色卡</em>' : '' ?></span><?php endif; ?>
     </span>
-    <span class="acfront" role="link" tabindex="0" data-href="<?= h(url('admin/images.php?c=' . (int)$c['id'])) ?>" title="看這位角色的所有圖片（後台）">圖片 ↗</span>
+    <span class="acfront" role="link" tabindex="0" data-href="<?= h(url('admin/images.php?c=' . (int)$c['id'])) ?>" title="看這位角色的所有圖片（後台，另開分頁）" aria-label="看這位角色的圖片"><?= icon('images', 16) ?></span>
   </a>
   <?php endforeach; ?>
 </div>

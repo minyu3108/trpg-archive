@@ -129,6 +129,43 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'site_texture':  // 網站背景紋理
+            $t = (string)($_POST['tex'] ?? '');
+            if (!isset(TEXTURES[$t])) json_out(['ok' => false, 'msg' => '沒有這個樣式']);
+            set_setting('site_texture', $t);
+            json_out(['ok' => true]);
+        case 'text_boost_k':  // 文字加強的強度：gk（光暈 %，0–250）、fb（霧面 px，0–30）；0＝不用
+            if (isset($_POST['gk'])) set_setting('glow_k', (string)max(0, min(250, (int)$_POST['gk'])));
+            if (isset($_POST['fb'])) set_setting('frost_px', (string)max(0, min(30, (int)$_POST['fb'])));
+            json_out(['ok' => true]);
+        case 'qs_done':       // 總覽的快速開始：點過的步驟記成做過
+            $k = (string)($_POST['k'] ?? '');
+            if (in_array($k, ['chars', 'imgs', 'tidy', 'stories'], true)) {
+                $d = json_decode(setting('qs_done', '[]'), true); $d = is_array($d) ? $d : [];
+                if (!in_array($k, $d, true)) { $d[] = $k; set_setting('qs_done', json_encode($d)); }
+            }
+            json_out(['ok' => true]);
+        case 'panel_color':   // 介面色：mode = l（淺色模式）／d（深色模式），v = #rrggbb，空字串＝回到原本
+            $c = strtolower(trim((string)($_POST['v'] ?? '')));
+            if ($c !== '' && !preg_match('/^#[0-9a-f]{6}$/', $c)) json_out(['ok' => false, 'msg' => '顏色格式不正確']);
+            set_setting(($_POST['mode'] ?? '') === 'd' ? 'panel_dark' : 'panel_light', $c);
+            json_out(['ok' => true]);
+        case 'accent':        // 主題色：#rrggbb，空字串＝回到預設
+            $c = strtolower(trim((string)($_POST['v'] ?? '')));
+            if ($c !== '' && !preg_match('/^#[0-9a-f]{6}$/', $c)) json_out(['ok' => false, 'msg' => '顏色格式不正確']);
+            set_setting('accent', $c);
+            json_out(['ok' => true, 'ink' => $c !== '' ? accent_ink($c) : '', 'inkd' => $c !== '' ? accent_ink($c, 0.22) : '']);
+        case 'ui_op':         // 介面不透明度 0–100
+            set_setting('ui_op', (string)max(0, min(100, (int)($_POST['v'] ?? 100))));
+            json_out(['ok' => true]);
+        case 'site_bg':       // 全站背景圖：id（0＝不用）、op（透明度 3–100）、x／y（位置 0–100）、z（縮放 100–400）、order（選擇區的排列，JSON 編號陣列）
+            if (isset($_POST['id'])) set_setting('site_bg_id', (string)max(0, (int)$_POST['id']));
+            if (isset($_POST['op'])) set_setting('site_bg_op', (string)max(3, min(100, (int)$_POST['op'])));
+            foreach (['x', 'y'] as $k) if (isset($_POST[$k])) set_setting('site_bg_' . $k, (string)round(max(0, min(100, (float)$_POST[$k])), 2));
+            if (isset($_POST['z'])) set_setting('site_bg_z', (string)max(10, min(1000, (int)$_POST['z'])));
+            if (isset($_POST['fit'])) set_setting('site_bg_fit', $_POST['fit'] === 'contain' ? 'contain' : 'cover');
+            if (isset($_POST['order'])) { $o = json_decode((string)$_POST['order'], true); if (is_array($o)) set_setting('site_bg_order', json_encode(array_values(array_unique(array_map('intval', $o))))); }
+            json_out(['ok' => true]);
         case 'kind_default':  // 後台圖片頁預設要顯示哪些類型（空白＝全部；none＝都不顯示）
             set_setting(($_POST['scope'] ?? '') === 'front' ? 'front_kind_default' : 'admin_kind_default', kind_norm((string)($_POST['kind'] ?? '')));
             json_out(['ok' => true]);

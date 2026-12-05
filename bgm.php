@@ -46,8 +46,10 @@ page_head('BGM', ['active' => 'bgm']);
 <?php else: ?>
 <div class="bgm-bar">
   <button type="button" class="btn primary" data-bgm-all="play"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> 全部播放<?= $query ? '（目前篩選）' : '' ?></button>
-  <button type="button" class="btn" data-bgm-all="shuffle"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg> 隨機播放</button>
-  <button type="button" class="btn ghost" data-bgm-all="queue">＋ 全部加入佇列</button>
+  <span class="ibar">
+    <button type="button" class="ib" data-bgm-all="shuffle" title="隨機播放" aria-label="隨機播放"><?= icon('shuffle', 17) ?></button>
+    <button type="button" class="ib" data-bgm-all="queue" title="全部加入播放佇列" aria-label="全部加入佇列"><?= icon('queue', 17) ?></button>
+  </span>
 </div>
 <div class="bgm-list" data-bgm-list>
   <?php foreach ($rows as $b) echo bgm_row_html($b, $edit); ?>

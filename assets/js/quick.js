@@ -27,6 +27,19 @@
     return l;
   }
 
+  /* 挑圖視窗的小頁籤：「這位角色」／「共用」。shared 為 null（例如換立繪）就不顯示頁籤。fill(list) 負責把格子畫進 grid */
+  function pickTabs(box, name, mine, shared, fill) {
+    if (!shared) { fill(mine); return; }
+    var bar = el('div', 'vertabs pk-tabs');
+    [[name, mine], ['共用', shared]].forEach(function (t, i) {
+      var b = el('button', 'vtab sm' + (i === 0 ? ' on' : ''), t[0] + ' ' + t[1].length); b.type = 'button';
+      b.onclick = function () { [].forEach.call(bar.children, function (x) { x.classList.toggle('on', x === b); }); fill(t[1]); };
+      bar.appendChild(b);
+    });
+    box.appendChild(bar);
+    if (!mine.length && shared.length) bar.children[1].click(); else fill(mine);
+  }
+
   /* ---------- 角色頁：挑一張這位角色的圖當立繪或背景，或上傳新的 ---------- */
   function openPick(isBg) {
     var P = window.CHAR_PORTRAIT;
@@ -35,7 +48,7 @@
     modal = el('div', 'qmodal');
     var box = el('div', 'qbox');
     box.appendChild(el('h3', '', '更換' + what + '：' + P.name));
-    var msg = el('div', 'dim', P.imgs.length ? '點一張圖就設為' + what + '（目前的有外框標示）。' : '這位角色還沒有圖片，可以直接上傳。');
+    var msg = el('div', 'dim', (P.imgs.length || (isBg && P.bgs && P.bgs.length)) ? '點一張圖就設為' + what + '（目前的有外框標示）。' : '這位角色還沒有圖片，可以直接上傳。');
     box.appendChild(msg);
     var fit = P.bg ? (P.bgfit || 'cover') : 'contain';   // 還沒有背景時，預設完整顯示
     if (isBg) {   // 背景的顯示方式：填滿（可能裁切）或完整顯示
@@ -60,27 +73,34 @@
       });
     }
     var grid = el('div', 'pgrid');
-    P.imgs.forEach(function (im) {
-      var b = el('button', 'pcell' + (im.id === cur ? ' cur' : '') + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
-      var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
-      b.appendChild(i); b.appendChild(el('span', '', im.kind));
-      b.title = im.title;
-      b.onclick = function () { if (im.id !== cur) setIt(im.id); else closeModal(); };
-      grid.appendChild(b);
+    // 背景：這位角色的「背景」類型排前面，再來是他的其他圖片；共用的背景（沒標角色的）放在「共用」頁籤
+    var mine = isBg ? P.imgs.filter(function (im) { return im.kind === '背景'; }).concat(P.imgs.filter(function (im) { return im.kind !== '背景'; })) : P.imgs;
+    pickTabs(box, P.name, mine, isBg ? (P.bgs || []) : null, function (list) {
+      grid.innerHTML = '';
+      if (!list.length) grid.appendChild(el('div', 'dim pempty', '還沒有沒標角色的「背景」圖片。'));
+      list.forEach(function (im) {
+        var b = el('button', 'pcell' + (im.id === cur ? ' cur' : '') + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
+        var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
+        b.appendChild(i); b.appendChild(el('span', '', im.kind));
+        b.title = im.title;
+        b.onclick = function () { if (im.id !== cur) setIt(im.id); else closeModal(); };
+        grid.appendChild(b);
+      });
     });
     var scroller = el('div', 'pscroll'); scroller.appendChild(grid);
     box.appendChild(scroller);
-    var up = el('input'); up.type = 'file'; up.accept = 'image/*';
-    var upBtn = el('button', 'btn sm', '上傳並設為' + what); upBtn.type = 'button';
-    upBtn.onclick = function () {
-      if (!up.files || !up.files[0]) { msg.textContent = '請先選擇圖片檔'; return; }
+    // 上傳：選好檔案就直接上傳並套用（不用再按一次按鈕）
+    var upBtn = el('label', 'btn sm', '上傳新的' + what + '…');
+    var up = el('input'); up.type = 'file'; up.accept = 'image/*'; up.hidden = true; upBtn.appendChild(up);
+    up.onchange = function () {
+      if (!up.files || !up.files[0]) return;
       msg.textContent = '上傳中…';
       var fd = new FormData();
-      fd.append('do', 'upload'); fd.append('kind', isBg ? 'art' : 'portrait'); fd.append('chars', String(P.char));
+      fd.append('do', 'upload'); fd.append('kind', isBg ? 'bg' : 'portrait'); fd.append('chars', String(P.char));
       fd.append('file', up.files[0]); fd.append('csrf', APP.csrf);
-      K.send(fd).then(function (u) { if (u.ok) setIt(u.id); else msg.textContent = u.msg || '上傳失敗'; });
+      K.send(fd).then(function (u) { if (u.ok) setIt(u.id); else msg.textContent = u.msg || '上傳失敗'; up.value = ''; });
     };
-    var row = el('div', 'actions'); row.appendChild(up); row.appendChild(upBtn);
+    var row = el('div', 'actions'); row.appendChild(upBtn);
     box.appendChild(row);
     var act = el('div', 'actions');
     if (isBg && P.bg) {
@@ -98,118 +118,21 @@
     document.body.appendChild(modal);
     document.body.style.overflow = 'hidden';
   }
-  /* 背景調整：右下角的小面板，邊拖邊看效果，按儲存才寫入 */
+  /* 背景調整：右下角的小面板（實作在 bgadjust.js，總覽的全站背景也用同一個） */
   function openAdjust() {
     var P = window.CHAR_PORTRAIT, bg = document.querySelector('.cbg');
-    if (!bg) return;
-    var orig = bg.getAttribute('style'), origCls = bg.className;
-    var ar = parseFloat(bg.getAttribute('data-ar')) || 0;   // 圖片寬÷高
-    var K = 1.6;   // 完整顯示時，位置每 1 格移動畫面的 1.6%
-    var v = { op: P.bgop, x: P.bgx, y: P.bgy, z: P.bgz || 100, fit: P.bgfit };
-    var pn = el('div', 'bgadj'), sync = [];
-    // 背景實際畫出來的寬高（和 character.php 的 background-size 同一套算法）
-    function drawn(fit, z) {
-      var C = [bg.clientWidth, bg.clientHeight];
-      var W = fit === 'cover' ? Math.max(C[0] * z, C[1] * z * ar) : Math.min(C[0] * z, C[1] * z * ar);
-      return { C: C, I: [W, W / ar] };
-    }
-    // 舊資料的位置換算成新算法（50＝置中，0／100＝整張圖移出畫面），畫面保持不動
-    if (ar && P.bgpm !== 2) {
-      var d0 = drawn(v.fit, v.z / 100);
-      var conv = function (p, i) {
-        var C = d0.C[i], I = d0.I[i], off;
-        if (P.bgpm === 1 && v.fit === 'contain') off = (C - I) / 2 + (p - 50) * K / 100 * C;
-        else off = (C - I) * p / 100;
-        return Math.max(0, Math.min(100, Math.round((50 + 100 * (off - (C - I) / 2) / (I + C)) * 100) / 100));
-      };
-      v.x = conv(v.x, 0); v.y = conv(v.y, 1);
-    }
-    var hd = el('div', 'bgadj-h'); hd.appendChild(el('h3', '', '調整背景'));
-    var fold = el('button', 'btn ghost sm', '收合'); fold.type = 'button';
-    fold.onclick = function () { var c = pn.classList.toggle('folded'); fold.textContent = c ? '展開' : '收合'; };
-    fold.className = 'btn ghost sm bgfold'; pn.appendChild(hd);   // 收合鈕放在下方按鈕列的最右邊
-    function apply() {
-      bg.style.opacity = v.op / 100;
-      var z = v.z / 100, mm = v.fit === 'cover' ? 'max' : 'min';
-      if (ar) {   // 新算法：和 character.php 同一套
-        var W = mm + '(calc(100vw * ' + z + '), calc(100vh * ' + (z * ar).toFixed(4) + '))';
-        var H = mm + '(calc(100vw * ' + (z / ar).toFixed(4) + '), calc(100vh * ' + z + '))';
-        bg.style.backgroundPosition = 'calc(50% + ' + ((v.x - 50) / 100) + ' * (' + W + ' + 100vw)) calc(50% + ' + ((v.y - 50) / 100) + ' * (' + H + ' + 100vh))';
-      } else bg.style.backgroundPosition = v.x + '% ' + v.y + '%';
-      bg.style.backgroundSize = ar ? (v.fit === 'cover' ? 'max' : 'min') + '(calc(100% * ' + z + '), calc(100vh * ' + (z * ar).toFixed(4) + ')) auto' : v.fit;
-      bg.classList.toggle('contain', v.fit === 'contain');
-    }
-    function slider(label, key, min, max, unit) {
-      var l = el('label'), t = el('span', '', label), out = el('b', '', Math.round(v[key]) + unit);
-      t.appendChild(out);
-      var r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = 'any'; r.value = v[key];
-      r.oninput = function () { v[key] = +r.value; out.textContent = Math.round(v[key]) + unit; apply(); };
-      sync.push(function () { r.value = v[key]; out.textContent = Math.round(v[key]) + unit; });
-      l.appendChild(t); l.appendChild(r); pn.appendChild(l);
-    }
-    slider('明顯程度（越大越清楚）', 'op', 3, 100, '%');
-    slider('水平位置（左 ↔ 右）', 'x', 0, 100, '%');
-    slider('垂直位置（上 ↔ 下）', 'y', 0, 100, '%');
-    slider('縮放', 'z', 10, 1000, '%');
-    pn.appendChild(el('div', 'dim', '也可以直接在畫面上拖曳背景，用滾輪縮放'));
-    var fr = el('div', 'fitrow');
-    [['cover', '填滿'], ['contain', '完整顯示']].forEach(function (o) {
-      var b = el('button', 'chip' + (v.fit === o[0] ? ' on' : ''), o[1]); b.type = 'button';
-      b.onclick = function () { v.fit = o[0]; [].forEach.call(fr.querySelectorAll('.chip'), function (x) { x.classList.toggle('on', x === b); }); apply(); };
-      fr.appendChild(b);
-    });
-    sync.push(function () { [].forEach.call(fr.querySelectorAll('.chip'), function (x, i) { x.classList.toggle('on', (i === 0) === (v.fit === 'cover')); }); });
-    pn.appendChild(fr);
-    var msg = el('div', 'dim');
-    var act = el('div', 'actions');
-    var save = el('button', 'btn primary sm', '儲存'); save.type = 'button';
-    var cancel = el('button', 'btn ghost sm', '取消'); cancel.type = 'button';
-    save.onclick = function () {
-      msg.textContent = '儲存中…';
-      post({ do: 'char_bg', char: P.char, op: v.op, x: v.x, y: v.y, zoom: v.z, fit: v.fit, pm: ar ? 2 : 0 }).then(function (r) {
-        if (!r.ok) { msg.textContent = r.msg || '儲存失敗'; return; }
-        P.bgop = v.op; P.bgx = v.x; P.bgy = v.y; P.bgz = v.z; P.bgfit = v.fit; P.bgpm = ar ? 2 : 0;
-        close();
-      });
-    };
-    cancel.onclick = function () { bg.setAttribute('style', orig); bg.className = origCls; close(); };
-    var reset = el('button', 'btn ghost sm', '回到預設'); reset.type = 'button';
-    reset.title = '明顯程度 20%、置中、完整顯示、縮放 100%（按儲存才會生效）';
-    reset.onclick = function () { v.op = 20; v.x = 50; v.y = 50; v.z = 100; v.fit = 'contain'; sync.forEach(function (f) { f(); }); apply(); };
-    act.appendChild(save); act.appendChild(reset); act.appendChild(cancel); act.appendChild(fold);
-    pn.appendChild(act); pn.appendChild(msg);
-
-    // 拖曳移動、滾輪縮放：調整時蓋一層透明的拖曳區在頁面上
-    var cover = el('div', 'bgdrag');
-    if (!ar) {   // 外部連結的圖：載入後才知道長寬比
-      var img = new Image();
-      img.onload = function () { if (img.naturalHeight) { ar = img.naturalWidth / img.naturalHeight; apply(); } };
-      var m = (bg.style.backgroundImage || '').match(/url\(["']?(.*?)["']?\)/); if (m) img.src = m[1];
-    }
-    var drag = null;
-    cover.addEventListener('pointerdown', function (e) { e.preventDefault(); drag = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y }; cover.setPointerCapture(e.pointerId); cover.classList.add('on'); });
-    cover.addEventListener('pointermove', function (e) {
-      if (!drag) return;
-      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      function lim(n) { return Math.max(0, Math.min(100, Math.round(n * 100) / 100)); }
-      if (ar) {   // 圖片跟著游標走，可以拖到畫面外
-        var d = drawn(v.fit, v.z / 100);
-        v.x = lim(drag.vx + dx / (d.I[0] + d.C[0]) * 100); v.y = lim(drag.vy + dy / (d.I[1] + d.C[1]) * 100);
-      } else {
-        v.x = lim(drag.vx - dx / bg.clientWidth * 100); v.y = lim(drag.vy - dy / bg.clientHeight * 100);
+    if (!bg || !window.BgAdjust) return;
+    window.BgAdjust({
+      bg: bg, title: '調整背景', pm: P.bgpm,
+      v: { op: P.bgop, x: P.bgx, y: P.bgy, z: P.bgz || 100, fit: P.bgfit },
+      defaults: { op: 20, x: 50, y: 50, z: 100, fit: 'contain' }, defaultsTip: '明顯程度 20%、置中、完整顯示、縮放 100%（按儲存才會生效）',
+      save: function (v, ar) {
+        return post({ do: 'char_bg', char: P.char, op: v.op, x: v.x, y: v.y, zoom: v.z, fit: v.fit, pm: ar ? 2 : 0 }).then(function (r) {
+          if (r.ok) { P.bgop = v.op; P.bgx = v.x; P.bgy = v.y; P.bgz = v.z; P.bgfit = v.fit; P.bgpm = ar ? 2 : 0; }
+          return r;
+        });
       }
-      sync.forEach(function (f) { f(); }); apply();
     });
-    function up() { drag = null; cover.classList.remove('on'); }
-    cover.addEventListener('pointerup', up); cover.addEventListener('pointercancel', up);
-    cover.addEventListener('wheel', function (e) {
-      e.preventDefault();
-      v.z = Math.max(10, Math.min(1000, Math.round(v.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
-      sync.forEach(function (f) { f(); }); apply();
-    }, { passive: false });
-    function close() { if (pn.parentNode) pn.parentNode.removeChild(pn); if (cover.parentNode) cover.parentNode.removeChild(cover); }
-    document.body.appendChild(cover);
-    document.body.appendChild(pn);
   }
 
   /* 小貼紙：把這位角色的圖片放在頁面任何地方。拖曳移動、右下角的圓點調大小，面板可旋轉、調圖層、刪除；按儲存才寫入 */
@@ -338,9 +261,16 @@
       modal = el('div', 'qmodal');
       var box = el('div', 'qbox');
       box.appendChild(el('h3', '', '挑一張圖當貼紙'));
-      box.appendChild(el('div', 'dim', P.imgs.length ? '去背的 PNG 最適合當貼紙。' : '這位角色還沒有圖片。'));
+      // 這位角色的「元件」排前面，再來是他的其他圖片；共用的元件（沒標角色的）放在「共用」頁籤
+      var mine = P.imgs.filter(function (im) { return im.kind === '元件'; }).concat(P.imgs.filter(function (im) { return im.kind !== '元件'; }));
+      box.appendChild(el('div', 'dim', (mine.length || (P.els && P.els.length)) ? '去背的 PNG 最適合當貼紙。' : '這位角色還沒有圖片，也還沒有共用的「元件」。'));
       var grid = el('div', 'pgrid');
-      P.imgs.forEach(function (im) {
+      pickTabs(box, P.name, mine, P.els || [], function (list) {
+        grid.innerHTML = '';
+        if (!list.length) grid.appendChild(el('div', 'dim pempty', '還沒有沒標角色的「元件」圖片；把圖片類型改成「元件」、不標角色，就會出現在這裡。'));
+        list.forEach(cell);
+      });
+      function cell(im) {
         var b = el('button', 'pcell' + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
         var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
         b.appendChild(i); b.appendChild(el('span', '', im.kind)); b.title = im.title;
@@ -355,7 +285,7 @@
           pick(img);
         };
         grid.appendChild(b);
-      });
+      }
       var sc = el('div', 'pscroll'); sc.appendChild(grid); box.appendChild(sc);
       var a2 = el('div', 'actions'), cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = closeModal;
       a2.appendChild(cl); box.appendChild(a2);

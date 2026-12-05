@@ -43,8 +43,8 @@ page_head('新增圖片', ['admin' => true, 'active' => 'add']);
 
   <div class="upafter panel" id="upAfter" hidden>
     <b>這批 <span id="upAfterN">0</span> 張</b>
-    <button type="button" class="btn primary sm" id="upApply" title="把右邊目前選的類型、角色、劇本／活動、作者補到這批圖片（只會加上，不會拿掉）">套用右邊的標籤到這批</button>
-    <a class="btn sm" id="upView" href="#" target="_blank" rel="noopener">在圖片整理頁看這批 ↗</a>
+    <button type="button" class="btn primary sm" id="upApply" title="把右邊目前選的類型、角色、劇本／活動、作者補到這批圖片（只會加上，不會拿掉）">補上右邊的標籤</button>
+    <a class="btn sm" id="upView" href="#" target="_blank" rel="noopener" title="在圖片整理頁看這批（另開分頁）">看這批 ↗</a>
     <button type="button" class="btn ghost sm" id="upClear">清除清單</button>
     <span class="dim" id="upAfterMsg"></span>
   </div>

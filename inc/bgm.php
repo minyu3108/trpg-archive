@@ -93,9 +93,10 @@ function bgm_row_html($b, $admin, $onLyrics = false) {
     foreach ($b['chars'] as $c) $o .= '<a class="pl" href="' . h(url('character.php?id=' . (int)$c['id'])) . '">' . h($c['name']) . '</a>';
     $o .= '</div>';
     if (trim((string)$b['note']) !== '') $o .= '<p class="sum">' . h(mb_strimwidth(trim($b['note']), 0, 120, '…', 'UTF-8')) . '</p>';
-    $o .= '</div><div class="bgm-acts"><button type="button" class="btn sm" data-bgm-act="queue" title="加入播放佇列">＋ 佇列</button>'
-        . '<a class="btn sm ghost" href="' . h($b['url']) . '" target="_blank" rel="noopener noreferrer" title="在 YouTube 開啟">↗</a>';
-    if (!$onLyrics && trim((string)($b['lyrics'] ?? '')) !== '') $o .= '<a class="btn sm ghost" href="' . h(url('bgm_lyrics.php?id=' . (int)$b['id'])) . '">歌詞</a>';
-    if ($admin) $o .= '<a class="btn sm ghost" href="' . h(url('admin/bgm_edit.php?id=' . (int)$b['id'])) . '">編輯</a>';
-    return $o . '</div></div>';
+    $o .= '</div><div class="bgm-acts"><span class="ibar sm">';
+    if (!$onLyrics && trim((string)($b['lyrics'] ?? '')) !== '') $o .= '<a class="ib" href="' . h(url('bgm_lyrics.php?id=' . (int)$b['id'])) . '" title="歌詞" aria-label="歌詞">' . icon('text') . '</a>';
+    $o .= '<button type="button" class="ib" data-bgm-act="queue" title="加入播放佇列" aria-label="加入佇列">' . icon('queue') . '</button>'
+        . '<a class="ib" href="' . h($b['url']) . '" target="_blank" rel="noopener noreferrer" title="在 YouTube 開啟" aria-label="在 YouTube 開啟">' . icon('ext') . '</a>';
+    if ($admin) $o .= '<a class="ib" href="' . h(url('admin/bgm_edit.php?id=' . (int)$b['id'])) . '" title="編輯" aria-label="編輯">' . icon('pen') . '</a>';
+    return $o . '</span></div></div>';
 }

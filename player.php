@@ -9,7 +9,7 @@ $u = (string)($_GET['u'] ?? '');
 if ($u === '' || $u[0] !== '/' || strpos($u, '//') === 0 || strpos($u, '\\') !== false || stripos($u, 'player.php') !== false || strpos($u, $base) !== 0) $u = $base;
 header('Cache-Control: no-store');
 ?><!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8">
+<html lang="zh-Hant"<?= html_root_attrs() ?>><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h(SITE_TITLE) ?></title>
 <?= favicon_tags() ?>
@@ -31,6 +31,7 @@ header('Cache-Control: no-store');
     <ol class="bgm-queue" id="bgmQueue"></ol>
   </div>
   <div class="bgm-bar2">
+    <span class="bgm-grip" id="bgmGrip" title="按住拖曳可以移動播放器（雙擊回到右下角）" aria-hidden="true">⠿</span>
     <button type="button" class="bgm-ib" id="bgmPrev" title="上一首" aria-label="上一首"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
     <button type="button" class="bgm-ib big" id="bgmPlay" title="播放／暫停" aria-label="播放／暫停"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
     <button type="button" class="bgm-ib" id="bgmNext" title="下一首" aria-label="下一首"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>

@@ -90,7 +90,7 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   </div>
   <?php endif; ?>
   <label>角色卡連結（Google 試算表網址）<input name="sheet_url" id="sheetUrl" type="url" value="<?= h($v['sheet_url']) ?>" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead">從試算表讀取名稱與 PL</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
+  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead"title="從試算表讀取名稱與 PL">讀取試算表</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
   <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
   <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
 
@@ -99,7 +99,7 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
     <input type="hidden" name="lk_present" value="1">
     <div id="lkRows">
       <?php foreach ($myLinks as $l): ?>
-      <div class="lkrow"><span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]" value="<?= (int)$l['id'] ?>"><input name="lk_title[]" value="<?= h($l['title']) ?>" placeholder="網站名稱" maxlength="100"><input name="lk_url[]" value="<?= h($l['url']) ?>" placeholder="https://…"><button type="button" class="btn sm ghost lkrm" title="只拿掉這位角色的標記，網站本身還在常用網站">移除</button></div>
+      <div class="lkrow"><span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]" value="<?= (int)$l['id'] ?>"><input name="lk_title[]" value="<?= h($l['title']) ?>" placeholder="網站名稱" maxlength="100"><input name="lk_url[]" value="<?= h($l['url']) ?>" placeholder="https://…"><button type="button" class="btn sm ghost lkrm" title="移除（只拿掉這位角色的標記，網站本身還在常用網站）" aria-label="移除">✕</button></div>
       <?php endforeach; ?>
     </div>
     <div class="lkadd">
@@ -128,7 +128,7 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
 <?php if ($c): ?>
 <form method="post" action="<?= h(url('admin/characters.php')) ?>" class="inline del-char" onsubmit="return confirm('確定刪除「<?= h(addslashes($c['name'])) ?>」？圖片會保留，只移除標記。');">
   <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-  <button class="btn sm ghost danger-t">刪除這位角色</button>
+  <button class="btn sm icx ghost danger-t" title="刪除這位角色"><?= icon('trash', 15) ?>刪除</button>
 </form>
 <?php endif; ?>
 
@@ -179,7 +179,7 @@ AdminKit.pageDrop('放開就設為立繪', function (files, links) {
   if (!rows) return;
   function row(id, title, url) {
     var d = document.createElement('div'); d.className = 'lkrow';
-    d.innerHTML = '<span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]"><input name="lk_title[]" placeholder="網站名稱（空白會自動抓）" maxlength="100"><input name="lk_url[]" placeholder="https://…"><button type="button" class="btn sm ghost lkrm">移除</button>';
+    d.innerHTML = '<span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]"><input name="lk_title[]" placeholder="網站名稱（空白會自動抓）" maxlength="100"><input name="lk_url[]" placeholder="https://…"><button type="button" class="btn sm ghost lkrm" title="移除（只拿掉這位角色的標記，網站本身還在常用網站）" aria-label="移除">✕</button>';
     d.children[1].value = id; d.children[2].value = title; d.children[3].value = url;
     rows.appendChild(d); return d;
   }

@@ -1,6 +1,18 @@
 /* 前台共用：搜尋與 PL 篩選、篩選自動送出、圖片燈箱 */
 (function () {
   'use strict';
+  // 燈箱用的線條小圖示（和 inc/icons.php 同一套畫法）
+  var ICON = (function () {
+    var p = {
+      full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+      download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+      link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+      sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+      info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
+    }, o = {};
+    Object.keys(p).forEach(function (k) { o[k] = '<svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p[k] + '</svg>'; });
+    return o;
+  })();
 
   // 安卓：選圖時若只接受 image/*，Chrome 會開「相片挑選器」，檔名會變成 1000047145 這種編號。
   // 在接受類型裡多加一個不存在的類型，就會改開系統的檔案挑選器，保留原本的檔名（檔名裡的日期、角色名稱才讀得到）。
@@ -450,7 +462,7 @@
       if (window.parent === window) return false;
       msg.src = 'bgm'; window.parent.postMessage(msg, location.origin); return true;
     }
-    function ack(btn, text) { var o = btn.textContent; btn.textContent = text; setTimeout(function () { btn.textContent = o; }, 1200); }
+    function ack(btn, text) { var o = btn.innerHTML; btn.textContent = btn.classList.contains('ib') ? '✓' : text; setTimeout(function () { btn.innerHTML = o; }, 1200); }
     document.addEventListener('click', function (e) {
       var a = e.target.closest ? e.target.closest('[data-bgm-act],[data-bgm-all]') : null;
       if (!a) return;
@@ -714,17 +726,16 @@
       a.href = APP.base + 'scenario.php?id=' + s.id;
       cap.appendChild(a);
     });
-    var tail = el('div');
-    var o = el('a', '', '開啟原圖'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
-    tail.appendChild(o);
+    var tail = el('div', 'lb-tools');
+    function tool(cls, label, icon) { var a = el('a', 'lbt ' + cls); a.title = label; a.setAttribute('aria-label', label); a.innerHTML = ICON[icon]; tail.appendChild(a); return a; }
+    var o = tool('', '開啟原圖（新分頁）', 'full'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
     // 下載原檔：拖曳被擋住時（例如對方程式用系統管理員身分執行），先下載再從資料夾拖過去最穩
-    var dl = el('a', '', '下載原檔'); dl.href = d.full;
+    var dl = tool('', '下載原檔', 'download'); dl.href = d.full;
     var ext = ((String(d.full).split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
     dl.setAttribute('download', String(d.title || 'image').replace(/[\\/:*?"<>|]+/g, '_') + (ext ? '.' + ext : ''));
-    tail.appendChild(dl);
-    if (d.source) { var s = el('a', '', '來源'); s.href = d.source; s.target = '_blank'; s.rel = 'noopener noreferrer'; tail.appendChild(s); }
-    if (APP.admin && d.id) { var ed = el('a', '', '完整編輯頁'); ed.href = APP.base + 'admin/image.php?id=' + d.id; tail.appendChild(ed); }
-    tail.appendChild(el('span', 'zhint', '滾輪縮放・放大後拖曳平移・雙擊還原'));
+    if (d.source) { var s = tool('', '來源網頁', 'link'); s.href = d.source; s.target = '_blank'; s.rel = 'noopener noreferrer'; }
+    if (APP.admin && d.id) { var ed = tool('', '完整編輯頁', 'sliders'); ed.href = APP.base + 'admin/image.php?id=' + d.id; }
+    var hint = el('span', 'lbt zhint'); hint.title = '滾輪縮放・放大後拖曳平移・雙擊還原'; hint.innerHTML = ICON.info; tail.appendChild(hint);
     cap.appendChild(tail);
     var multi = tiles.length > 1;
     box.querySelector('.lb-prev').hidden = !multi;
