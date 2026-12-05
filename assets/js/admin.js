@@ -468,6 +468,16 @@
       e.dataTransfer.effectAllowed = 'copy';
       try { e.dataTransfer.setData('text/plain', 'images'); } catch (x) { /* 忽略 */ }
     });
+    // 下載：把勾選的圖片原始檔打包成 zip
+    var dlBtn = document.getElementById('selDownload');
+    if (dlBtn) dlBtn.onclick = function () {
+      var ids = boxes().filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+      if (!ids.length) { alert('請先勾選要下載的圖片'); return; }
+      var f = document.createElement('form'); f.method = 'post'; f.action = APP.base + 'admin/download.php'; f.hidden = true;
+      var add = function (n, v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); };
+      add('csrf', APP.csrf); ids.forEach(function (id) { add('ids[]', id); });
+      document.body.appendChild(f); f.submit(); setTimeout(function () { f.remove(); }, 1000);
+    };
     // 框選、Ctrl+A、Esc：共用 bandSelect；拖曳時讓格子不要被選到文字
     bandSelect({
       skip: '.cell, .batchbar',

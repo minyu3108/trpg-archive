@@ -24,11 +24,15 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
 ?>
 <div class="head-row">
   <h1>圖片 <small><?= (int)$total ?> 張</small></h1>
-  <a class="btn primary" href="<?= h(url('admin/add.php')) ?>">新增圖片</a>
+  <div class="actions">
+    <?php $fq = $query; unset($fq['ids']); ?>
+    <a class="btn sm ghost" href="<?= h(url('gallery.php') . ($fq ? '?' . http_build_query($fq) : '')) ?>" title="用同樣的篩選條件打開前台圖庫">在前台開啟</a>
+    <a class="btn primary" href="<?= h(url('admin/add.php')) ?>">新增圖片</a>
+  </div>
 </div>
 
 <form class="filters fbar" method="get">
-  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
+  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、備註或檔名（例如 .gif）…">
   <select name="c" data-multi data-selected="<?= h($f['c'] === 'none' ? 'none' : implode(',', $f['c'])) ?>" data-mode="<?= h($f['cm']) ?>">
     <option value="">全部角色</option>
     <option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option>
@@ -49,6 +53,7 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
 <div class="imgs-layout" id="imgsLayout">
 <div class="batchbar" id="batch">
   <div class="sel-info"><b id="selCount">0</b> 張已選　<button type="button" class="link" id="selAll">全選本頁</button>　<button type="button" class="btn sm" id="selNone" title="快捷鍵 Esc，或點圖片之間的空白處">取消選取</button>
+    <button type="button" class="btn sm" id="selDownload" title="把選取的圖片（原始檔）打包成一個 zip 下載">下載</button>
     <button type="button" class="btn sm" id="batchToggle" aria-expanded="true">收合 ▴</button></div>
   <div class="batch-tools">
     <div class="tagpane" id="tagpane"></div>

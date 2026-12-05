@@ -579,8 +579,10 @@
       img.addEventListener('pointerdown', function (e) {
         ptrs[e.pointerId] = [e.clientX, e.clientY];
         last = null;
-        try { img.setPointerCapture(e.pointerId); } catch (x) { /* 忽略 */ }
+        // 只有放大後拖曳平移、或觸控雙指縮放時才攔住指標；沒放大時用滑鼠拖，就是把圖片拖出去分享
+        if (s > 1 || e.pointerType !== 'mouse') { try { img.setPointerCapture(e.pointerId); } catch (x) { /* 忽略 */ } }
       });
+      img.addEventListener('dragstart', function (e) { if (s > 1) e.preventDefault(); });
       img.addEventListener('pointermove', function (e) {
         var p = ptrs[e.pointerId];
         if (!p) return;
@@ -604,6 +606,7 @@
     return { attach: attach, reset: reset };
   })();
 
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -614,7 +617,7 @@
     box = el('div', 'lb');
     box.hidden = true;
     var img = el('img'), cap = el('div', 'lb-cap');
-    img.draggable = false;
+    img.draggable = true;   // 用瀏覽器原本的拖曳：放大檢視的圖就是原始檔（GIF 會動），拖到 Discord、桌面都是整個檔案
     zoom.attach(img);
     var close = el('button', 'lb-btn lb-close', '×'), prev = el('button', 'lb-btn lb-prev', '‹'), next = el('button', 'lb-btn lb-next', '›');
     [close, prev, next].forEach(function (b) { b.type = 'button'; });
@@ -689,9 +692,14 @@
     var tail = el('div');
     var o = el('a', '', '開啟原圖'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
     tail.appendChild(o);
+    // 下載原檔：拖曳被擋住時（例如對方程式用系統管理員身分執行），先下載再從資料夾拖過去最穩
+    var dl = el('a', '', '下載原檔'); dl.href = d.full;
+    var ext = ((String(d.full).split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+    dl.setAttribute('download', String(d.title || 'image').replace(/[\\/:*?"<>|]+/g, '_') + (ext ? '.' + ext : ''));
+    tail.appendChild(dl);
     if (d.source) { var s = el('a', '', '來源'); s.href = d.source; s.target = '_blank'; s.rel = 'noopener noreferrer'; tail.appendChild(s); }
     if (APP.admin && d.id) { var ed = el('a', '', '完整編輯頁'); ed.href = APP.base + 'admin/image.php?id=' + d.id; tail.appendChild(ed); }
-    tail.appendChild(el('span', 'zhint', '滾輪縮放・拖曳平移・雙擊還原'));
+    tail.appendChild(el('span', 'zhint', '滾輪縮放・放大後拖曳平移・雙擊還原'));
     cap.appendChild(tail);
     var multi = tiles.length > 1;
     box.querySelector('.lb-prev').hidden = !multi;

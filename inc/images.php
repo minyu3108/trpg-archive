@@ -189,8 +189,18 @@ function ingest_upload($f, $kind, array $chars, $title = '', $mtimeMs = 0) {
 }
 
 /** 處理一個圖片網址。$download 為 true 時下載存到本機，false 時只記錄外部連結 */
+/** Dropbox 的分享連結（?dl=0）打開是預覽網頁，不是圖片本身：換成 raw=1 才能直接顯示或下載 */
+function share_url_fix($url) {
+    $p = parse_url($url);
+    if (empty($p['host']) || !preg_match('/(^|\.)dropbox\.com$/i', $p['host'])) return $url;
+    parse_str($p['query'] ?? '', $q);
+    unset($q['dl']);
+    $q['raw'] = '1';
+    return $p['scheme'] . '://' . $p['host'] . ($p['path'] ?? '') . '?' . http_build_query($q) . (isset($p['fragment']) ? '#' . $p['fragment'] : '');
+}
+
 function ingest_url($url, $download, $kind, array $chars, $title = '') {
-    $url = trim($url);
+    $url = share_url_fix(trim($url));
     if (!preg_match('#^https?://\S+$#i', $url)) return [null, '網址格式不正確（要以 http:// 或 https:// 開頭）'];
     if ($title === '') $title = title_from_url($url);
     last_ingest_dup(0);
@@ -383,9 +393,10 @@ function image_query(array $f, $page, $per) {
     if (($f['kind'] ?? '') === 'none') $where[] = '0 = 1';   // 類型全部取消勾選：不顯示任何圖片
     elseif ($ks) { $where[] = 'i.kind IN (' . implode(',', array_fill(0, count($ks), '?')) . ')'; foreach ($ks as $k) $args[] = $k; }
     if (isset($f['q']) && $f['q'] !== '') {
-        $where[] = '(i.title LIKE ? OR i.note LIKE ?)';
+        // 搜尋標題、備註，也搜檔名（原始檔名和存在網站裡的檔名），所以打「.gif」就能找出所有 GIF
+        $where[] = '(i.title LIKE ? OR i.note LIKE ? OR i.orig_name LIKE ? OR i.file LIKE ?)';
         $like = '%' . addcslashes($f['q'], '%_\\') . '%';
-        $args[] = $like; $args[] = $like;
+        array_push($args, $like, $like, $like, $like);
     }
     $w = $where ? ' WHERE ' . implode(' AND ', $where) : '';
     $pdo = db();

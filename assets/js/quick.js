@@ -243,6 +243,9 @@
     // 面板
     var pn = el('div', 'bgadj stkpanel');
     var hd = el('div', 'bgadj-h'); hd.appendChild(el('h3', '', '小貼紙')); pn.appendChild(hd);
+    // 收合：只留標題和「儲存／取消」，方便看整頁效果
+    var fold = el('button', 'btn ghost sm bgfold', '收合'); fold.type = 'button';   // 和背景調整一樣：放在最下面那排的最右邊
+    fold.onclick = function () { var c = pn.classList.toggle('folded'); fold.textContent = c ? '展開' : '收合'; };
     var add = el('button', 'btn sm', '＋ 加一張'); add.type = 'button';
     pn.appendChild(add);
     // 元件總覽：最上層排在最上面；拖左邊的 ⋮⋮ 可以調整上下層，點一列就選取那張貼紙
@@ -314,10 +317,10 @@
     var down = el('button', 'btn ghost sm', '移到最下層'); down.type = 'button';
     var del = el('button', 'btn ghost sm danger', '刪除'); del.type = 'button';
     tools.appendChild(up); tools.appendChild(down); tools.appendChild(del); pn.appendChild(tools);
-    var act = el('div', 'actions'), msg = el('div', 'dim');
+    var act = el('div', 'actions stk-main-act'), msg = el('div', 'dim');
     var save = el('button', 'btn primary sm', '儲存'); save.type = 'button';
     var cancel = el('button', 'btn ghost sm', '取消'); cancel.type = 'button';
-    act.appendChild(save); act.appendChild(cancel); pn.appendChild(act); pn.appendChild(msg);
+    act.appendChild(save); act.appendChild(cancel); act.appendChild(fold); pn.appendChild(act); pn.appendChild(msg);
     function sync() {
       var on = !!sel;
       rotL.hidden = tools.hidden = fixL.hidden = !on;

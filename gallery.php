@@ -43,7 +43,7 @@ page_head('圖庫', ['active' => 'gallery']);
   </div>
 </div>
 <form class="filters fbar" method="get">
-  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">
+  <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題、備註或檔名（例如 .gif）…">
   <select name="c" data-multi data-selected="<?= h($f['c'] === 'none' ? 'none' : implode(',', $f['c'])) ?>" data-mode="<?= h($f['cm']) ?>">
     <option value="">全部角色</option>
     <option value="none" <?= $f['c'] === 'none' ? 'selected' : '' ?>>未標記角色</option>

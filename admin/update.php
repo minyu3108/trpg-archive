@@ -59,7 +59,7 @@ page_head('更新', ['admin' => true, 'active' => 'dash']);
     <details class="upd-rel"<?= $open ? ' open' : '' ?>>
       <?php   // 標題：Release 的名稱，開頭若重複寫了版號就拿掉
         $ttl = trim(preg_replace('/^v?' . preg_quote(ltrim($x['tag'], 'vV'), '/') . '\s*[-－–—:：｜|]?\s*/iu', '', trim((string)($x['name'] ?? '')))); ?>
-      <summary><b><?= h($x['tag']) ?></b><?= $ttl !== '' ? '<span class="upd-ttl">' . h($ttl) . '</span>' : '' ?><?= $cur ? ' <span class="upd-cur">目前版本</span>' : '' ?><?= !empty($x['date']) ? ' <span class="dim">' . h($x['date']) . '</span>' : '' ?></summary>
+      <summary><b><?= h($x['tag']) ?></b><?= $ttl !== '' ? '<span class="upd-ttl">' . h($ttl) . '</span>' : '' ?><?= $cur ? ' <span class="upd-cur">目前版本</span>' : '' ?><?= !empty($x['date']) ? ' <span class="dim upd-date">' . h($x['date']) . '</span>' : '' ?></summary>
       <?php if (trim($x['notes']) !== ''): ?><div class="upd-notes"><?= md_simple($x['notes']) ?></div>
       <?php elseif ($x['url'] !== ''): ?><p class="dim">這次抓不到文字內容，<a href="<?= h($x['url']) ?>" target="_blank" rel="noopener noreferrer">到專案頁面看 ↗</a></p>
       <?php else: ?><p class="dim">這一版沒有寫更新說明。</p><?php endif; ?>
@@ -87,7 +87,9 @@ page_head('更新', ['admin' => true, 'active' => 'dash']);
 .upd-rel > summary::before { content: '▸'; color: var(--dim); }
 .upd-rel[open] > summary::before { content: '▾'; }
 .upd-rel .upd-notes { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; max-height: none; min-height: 0; }
-.upd-ttl { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-rel > summary > b, .upd-cur { flex: none; white-space: nowrap; }
+.upd-ttl { flex: 1 1 auto; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-date { flex: none; margin-left: auto; white-space: nowrap; padding-left: 8px; }   /* 日期固定在最右邊，不換行 */
 .upd-cur { font-size: .78rem; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 7px; }
 .upd-h.mt { margin-top: 16px; }
 .upd-notes { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-height: calc(100vh - 220px); min-height: 160px; overflow: auto; font: inherit; font-size: .9rem; }</style>

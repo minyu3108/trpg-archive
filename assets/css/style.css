@@ -1015,3 +1015,6 @@ body.stk-editing .stk { touch-action: none; }
 .stk-fix.on { border-color: var(--accent); color: var(--ink); }
 .stk-fix:hover { border-color: var(--accent); }
 .stk-vframe { outline: 1px dashed var(--accent); }
+.stkpanel.folded > :not(.bgadj-h):not(.stk-main-act) { display: none !important; }
+/* 燈箱沒放大時可以把圖片拖出去分享；放大後拖曳是平移 */
+.lb img:not(.zoomed) { -webkit-user-drag: auto; }
