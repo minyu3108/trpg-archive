@@ -9,7 +9,7 @@
   var items = [].slice.call(document.querySelectorAll('[data-bid]'));
   if (!items.length) return;
 
-  var root = items[0].closest('table, .bgm-list, .vgrid') || items[0].parentNode;
+  var root = items[0].closest('table, .bgm-list, .vgrid, .lk-all') || items[0].parentNode;
   var wrap = el('div', 'imgs-layout bulk-layout'); wrap.id = 'bulkLayout';
   root.parentNode.insertBefore(wrap, root);
   var bar = el('div', 'batchbar'); wrap.appendChild(bar); wrap.appendChild(root);
@@ -128,7 +128,30 @@
   }
   rc.appendChild(el('span')); btns(rc, 'chars'); rc.appendChild(pk);
   rs.appendChild(si); rs.appendChild(dl); btns(rs, 'sc');
-  tools.appendChild(rc); tools.appendChild(rs); tools.appendChild(msg);
+  tools.appendChild(rc); tools.appendChild(rs);
+  // 常用網站另外有：換分類、刪除
+  function linkBulk(data, ask) {
+    var ids = Object.keys(sel);
+    if (!ids.length) { msg.textContent = '請先勾選要處理的' + B.unit + '。'; return; }
+    if (ask && !confirm(ask.replace('N', ids.length))) return;
+    data.do = 'link_bulk'; data.ids = ids;
+    msg.textContent = '處理中…';
+    K.post(data).then(function (r) { if (r.ok) location.reload(); else msg.textContent = r.msg || '失敗了'; }, function () { msg.textContent = '失敗了'; });
+  }
+  if (B.cat) {
+    var rk = el('div', 'brow'); rk.appendChild(el('span', 'blab', '分類'));
+    var ci = el('input'); ci.placeholder = '分類名稱（空白＝未分類）'; ci.maxLength = 50; ci.autocomplete = 'off'; ci.setAttribute('list', 'catList');
+    var cb = el('button', 'btn sm', '換成這個分類'); cb.type = 'button';
+    cb.onclick = function () { linkBulk({ mode: 'category', cat: ci.value }); };
+    rk.appendChild(ci); rk.appendChild(cb); tools.appendChild(rk);
+  }
+  if (B.del) {
+    var rd = el('div', 'brow'); rd.appendChild(el('span', 'blab', ''));
+    var db = el('button', 'btn sm danger', '刪除選取的' + B.unit); db.type = 'button';
+    db.onclick = function () { linkBulk({ mode: 'delete' }, '確定刪除選取的 N ' + B.unit + '網站？刪除後無法復原。'); };
+    rd.appendChild(db); tools.appendChild(rd);
+  }
+  tools.appendChild(msg);
   K.initPicker(pk);
 
   // 收合：記在這個瀏覽器；沒設定過時，寬螢幕預設展開、窄螢幕預設收合（同圖片頁）

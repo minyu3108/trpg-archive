@@ -38,6 +38,37 @@ try {
             list($id, $err) = ingest_url((string)($_POST['url'] ?? ''), !empty($_POST['download']), $kind, $chars);
             if ($id) { auto_portrait($id, $kind, $chars); if ($sc) tag_scenarios([$id], $sc, 'add'); if ($nsfwIn || $authorIn !== '') set_image_meta([$id], $nsfwIn ? 1 : null, $authorIn !== '' ? $authorIn : null); }
             json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $id, 'det' => $det, 'dup' => last_ingest_dup()]);
+        case 'link_cat_order': // 常用網站的分類順序（JSON 陣列，空字串＝未分類）
+            $o = json_decode((string)($_POST['order'] ?? ''), true);
+            if (!is_array($o)) json_out(['ok' => false, 'msg' => '格式不正確']);
+            set_setting('link_cat_order', json_encode(array_values(array_unique(array_map(function ($x) { return mb_substr((string)$x, 0, 50); }, $o))), JSON_UNESCAPED_UNICODE));
+            json_out(['ok' => true]);
+        case 'link_add':      // 常用網站：把網址拖進頁面直接新增（名稱自動抓；同一個網址已經有了就跳過）
+            $u = trim((string)($_POST['url'] ?? ''));
+            if (!preg_match('#^https?://\S+$#i', $u)) json_out(['ok' => false, 'msg' => '網址格式不正確']);
+            $u = mb_substr($u, 0, 500);
+            $q = db()->prepare('SELECT id FROM links WHERE url = ?'); $q->execute([$u]);
+            if ($old = $q->fetchColumn()) json_out(['ok' => true, 'id' => (int)$old, 'dup' => true]);
+            $t = link_page_title($u);
+            if ($t === '') $t = link_host_name($u);
+            db()->prepare('INSERT INTO links (title, url, category, note, sort_order) VALUES (?, ?, ?, \'\', 0)')->execute([mb_substr($t, 0, 100), $u, mb_substr(trim((string)($_POST['cat'] ?? '')), 0, 50)]);
+            $nid = (int)db()->lastInsertId();
+            list($dIds, $dNames) = link_detect_chars($t);   // 網站名稱裡有角色名字，就順便標上
+            if ($dIds) save_link_tags($nid, $dIds, '');
+            json_out(['ok' => true, 'id' => $nid, 'title' => $t, 'dup' => false, 'names' => $dNames]);
+        case 'link_bulk':     // 常用網站批次：mode = category（換分類，cat 空白＝未分類）／delete
+            $in = ids($_POST['ids'] ?? []);
+            if (!$in) json_out(['ok' => false, 'msg' => '請先選取網站']);
+            $inl = implode(',', $in);
+            if (($_POST['mode'] ?? '') === 'delete') { db()->exec("DELETE FROM links WHERE id IN ($inl)"); cleanup_scenarios(); }
+            else db()->prepare("UPDATE links SET category = ? WHERE id IN ($inl)")->execute([mb_substr(trim((string)($_POST['cat'] ?? '')), 0, 50)]);
+            json_out(['ok' => true]);
+        case 'link_title':    // 常用網站：貼上網址後自動抓網站名稱
+            $u = trim((string)($_POST['url'] ?? ''));
+            if ($u !== '' && !preg_match('#^[a-z][a-z0-9+.-]*://#i', $u)) $u = 'https://' . $u;
+            $t = preg_match('#^https?://[^\s/]+#i', $u) ? link_page_title($u) : '';
+            list($dIds, $dNames) = link_detect_chars($t);
+            json_out(['ok' => true, 'title' => $t, 'host' => link_host_name($u), 'chars' => $dIds, 'names' => $dNames]);
         case 'yt_date':       // 影片表單貼上網址後，先把發布日帶進日期欄
             $yid = youtube_id((string)($_POST['url'] ?? ''));
             json_out(['ok' => true, 'date' => $yid ? youtube_publish_date($yid) : '']);
@@ -102,7 +133,7 @@ try {
             set_setting(($_POST['scope'] ?? '') === 'front' ? 'front_kind_default' : 'admin_kind_default', kind_norm((string)($_POST['kind'] ?? '')));
             json_out(['ok' => true]);
         case 'bulk_tag':      // 故事／BGM／影片的批次標籤：target = story|bgm|video、what = chars|sc、mode = add|remove|set
-            $map = ['story' => ['story_characters', 'story_scenarios', 'story_id'], 'bgm' => ['bgm_characters', 'bgm_scenarios', 'bgm_id'], 'video' => ['video_characters', 'video_scenarios', 'video_id']];
+            $map = ['story' => ['story_characters', 'story_scenarios', 'story_id'], 'bgm' => ['bgm_characters', 'bgm_scenarios', 'bgm_id'], 'video' => ['video_characters', 'video_scenarios', 'video_id'], 'link' => ['link_characters', 'link_scenarios', 'link_id']];
             $tg = (string)($_POST['target'] ?? '');
             if (!isset($map[$tg])) json_out(['ok' => false, 'msg' => '不支援的項目'], 400);
             list($tc, $ts, $fk) = $map[$tg];

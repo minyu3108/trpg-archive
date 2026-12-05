@@ -162,6 +162,7 @@
       if (first) { first.click(); search.value = ''; render(); search.focus(); }
     });
     root.getValue = function () { return Object.keys(sel).map(Number); };
+    root.addIds = function (ids) { ids.forEach(function (i) { sel[i] = true; }); render(); };
     root.refresh = render;
     pickers.push(root);
     render();
@@ -174,7 +175,7 @@
      捲動時起點記在整頁座標上，先框到的不會掉。另有 Ctrl+A 全選、Esc 取消。
      o.items()：目前看得到的項目；o.get(項目)／o.set(項目, 是否選取)；o.done()：選取改變後更新畫面；
      o.skip：項目本身與面板的選擇器（不算空白）；o.enabled()：要不要啟用（選填） */
-  var NOT_BLANK = 'a, button, input, select, textarea, label, summary, details[open] > :not(summary), [contenteditable], .picker, .kindsel, .cmulti, audio, iframe, video, header, .rubber, .lb, #lightbox, .modal, [role=dialog]';
+  var NOT_BLANK = 'a, button, input, select, textarea, label, summary, details[open] > :not(summary), [contenteditable], .picker, .kindsel, .cmulti, audio, iframe, video, header, [draggable=true], .rubber, .lb, #lightbox, .modal, [role=dialog]';
   function bandSelect(o) {
     var on = o.enabled || function () { return true; };
     var band = null, start = null, cur = null, base = [], moved = false, mod = false;
@@ -647,6 +648,7 @@
     function wanted(e) {
       if (inner) return false;
       var t = e.dataTransfer && e.dataTransfer.types ? [].slice.call(e.dataTransfer.types) : [];
+      if (t.indexOf('Files') < 0 && e.target && e.target.closest && e.target.closest('input:not([type=file]), textarea')) return false;   // 網址拖進輸入框就照一般方式填字
       return t.indexOf('Files') > -1 || t.indexOf('text/uri-list') > -1;
     }
     function show() { if (ov) return; ov = el('div', 'dropall'); ov.appendChild(el('div', '', label)); document.body.appendChild(ov); }

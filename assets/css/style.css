@@ -267,22 +267,13 @@ details.kgroup:not([open]) > summary h2::before { content: "▸"; }
 .lform { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .lform input[name=title] { flex: 1 1 140px; } .lform input[name=url] { flex: 2 1 220px; }
 .lform input[name=category], .lform input[name=note] { flex: 1 1 140px; }
-.lc-edit .lform { flex-direction: column; }
 
-/* 編輯區不再把版面撐長：改成浮出 */
-.lc-edit[open] { margin-top: 0; border-top: 0; padding-top: 0; }
-.lc-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 25; background: var(--panel); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 10px 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
-.lc-pop .lform { margin: 0 0 8px; }
 .lb-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .lb-row label { flex: 1 1 180px; }
 .lb-edit .picker.pop .plist { max-height: 150px; }
 .lb-edit .picker.pop .chips { max-width: 100%; }
 .qup-wrap .picker.pop { min-width: 0; max-width: 520px; }
 
-.lc-pop .lform { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
-.lc-pop .lform input { flex: none; width: 100%; box-sizing: border-box; }
-.lc-pop .lform .btn { align-self: flex-start; }
 
 /* 亮／暗模式切換 */
 .themebtn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 3px 10px; cursor: pointer; font: inherit; line-height: 1.4; margin-left: auto; }
@@ -1018,3 +1009,102 @@ body.stk-editing .stk { touch-action: none; }
 .stkpanel.folded > :not(.bgadj-h):not(.stk-main-act) { display: none !important; }
 /* 燈箱沒放大時可以把圖片拖出去分享；放大後拖曳是平移 */
 .lb img:not(.zoomed) { -webkit-user-drag: auto; }
+/* 常用網站：標了角色、劇本／活動的連結 */
+.lc-tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px 52px; margin-top: -4px; }
+.lc-tags .pl, .lc-tags .sc-tag { font-size: .78rem; }
+.lf-tags { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.lf-tags .picker { min-width: 0; }
+/* 角色頁、劇本頁的相關連結：一行小標籤 */
+.lk-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 8px; font-size: var(--fs-meta); }
+.lk-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 11em; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel) 60%, transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); color: var(--ink); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-chip img { flex: none; width: 14px; height: 14px; border-radius: 3px; }
+.lk-chip:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.lk-chip.lk-add { border-style: dashed; background: none; color: var(--dim); }
+/* 常用網站的編輯視窗：畫面中央、兩欄排列，不再是一長條 */
+.lc-edit[open] > summary::after { content: ''; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .35); cursor: default; }
+.lc-pop { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 41; width: min(560px, calc(100vw - 24px));
+  box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: 0 12px 36px rgba(0, 0, 0, .3); }
+@media (max-height: 560px) { .lc-pop { max-height: calc(100vh - 24px); overflow-y: auto; } }
+.lc-pop-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.lc-pop-h .lc-x { border: 0; background: none; color: var(--dim); font: inherit; font-size: 1rem; cursor: pointer; padding: 2px 6px; }
+.lc-pop-h .lc-x:hover { color: var(--accent); }
+.lc-pop .lform { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 8px; margin: 0; }
+.lc-pop .lform > input { width: 100%; box-sizing: border-box; min-width: 0; }
+.lc-pop .lform input[name=url] { grid-column: 1 / -1; grid-row: 1; }
+.lc-pop .lform input[name=title] { grid-column: 1 / 3; grid-row: 2; }
+.lc-pop .lform input[name=sort_order] { grid-column: 3; grid-row: 2; width: 100% !important; }
+.lc-pop .lform input[name=category] { grid-column: 1; grid-row: 3; }
+.lc-pop .lform input[name=note] { grid-column: 2 / -1; grid-row: 3; }
+.lc-pop .lform .lf-tags, .lc-pop .lform .lf-act { grid-column: 1 / -1; }
+.lf-act { display: flex; gap: 6px; align-items: center; }
+.lf-act .danger { margin-left: auto; }
+.lc-pop .picker.pop .plist { max-height: 180px; }
+@media (max-width: 520px) {
+  .lc-pop .lform { grid-template-columns: 1fr 72px; }
+  .lc-pop .lform input[name=title] { grid-column: 1; }
+  .lc-pop .lform input[name=sort_order] { grid-column: 2; }
+  .lc-pop .lform input[name=category] { grid-column: 1 / -1; grid-row: 3; }
+  .lc-pop .lform input[name=note] { grid-column: 1 / -1; grid-row: 4; }
+}
+/* 後台常用網站：勾選框 */
+.bulk-layout .linkcard { padding-left: 36px; }
+.linkcard .bchk { position: absolute; left: 10px; top: 14px; z-index: 2; margin: 0; }
+/* 常用網站：把網址拖進來新增 */
+.lk-grp { border-radius: var(--radius); transition: background .12s, outline-color .12s; outline: 2px dashed transparent; outline-offset: 4px; }
+.lk-grp.lk-hot { outline-color: var(--accent); background: var(--dropover); }
+.lk-droptip { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 200; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); pointer-events: none; white-space: nowrap; }
+/* 常用網站的顯示方式：一行一個 */
+.lk-all.v-list .linkgrid { grid-template-columns: 1fr; gap: 4px; }
+.lk-all.v-list .linkcard { display: flex; flex-direction: row; align-items: center; gap: 10px; padding-top: 6px; padding-bottom: 6px; }
+.lk-all.v-list .lc-main { flex: 1 1 auto; }
+.lk-all.v-list .lc-txt { flex-direction: row; align-items: baseline; gap: 10px; }
+.lk-all.v-list .lc-title { flex: none; max-width: 40vw; overflow: hidden; }
+.lk-all.v-list .lc-sub { min-width: 0; }
+.lk-all.v-list .lc-tags { flex: none; padding: 0 22px 0 0; margin: 0; }
+.lk-all.v-list .lc-edit > summary { top: 50%; transform: translateY(-50%); }
+.lk-all.v-list .linkcard .bchk { top: 50%; transform: translateY(-50%); }
+@media (max-width: 640px) { .lk-all.v-list .lc-txt { flex-direction: column; gap: 0; } .lk-all.v-list .lc-tags { display: none; } }
+/* 常用網站的顯示方式：圖示（像手機桌面） */
+.lk-all.v-icon .linkgrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.lk-all.v-icon .linkcard { padding: 12px 6px 10px; text-align: center; }
+.lk-all.v-icon .lc-main { flex-direction: column; gap: 6px; padding-right: 0; }
+.lk-all.v-icon .lc-ico { flex-basis: 44px; width: 44px; height: 44px; border-radius: 12px; font-size: 1.2rem; }
+.lk-all.v-icon .lc-ico img { inset: 6px; width: 32px; height: 32px; }
+.lk-all.v-icon .lc-txt { align-items: center; max-width: 100%; }
+.lk-all.v-icon .lc-title { display: -webkit-box; white-space: normal; font-size: .85rem; line-height: 1.3; -webkit-line-clamp: 2; }
+.lk-all.v-icon .lc-sub, .lk-all.v-icon .lc-tags { display: none; }
+.lk-all.v-icon .lc-edit > summary { top: 4px; right: 6px; }
+.bulk-layout .lk-all.v-icon .linkcard { padding-left: 6px; }
+.lk-all.v-icon .linkcard .bchk { left: 6px; top: 6px; }
+/* 常用網站：拖曳分類標題排序 */
+.lk-grip { display: inline-block; margin-right: 6px; color: var(--dim); cursor: grab; user-select: none; font-weight: 400; }
+.lk-grip:hover { color: var(--accent); }
+.lk-grp.lk-moving { opacity: .45; outline: 2px dashed var(--accent); outline-offset: 4px; }
+/* 常用網站：把網站拖到另一個分類 */
+.linkcard.lk-dragging { opacity: .45; }
+.lk-ghost { position: fixed; top: -100px; left: 0; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+/* 角色頁的按鈕列：同高、有圖示；管理用的三個按鈕收成一組小圖示 */
+.cacts { gap: 8px; }
+.cacts .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; box-sizing: border-box; padding: 0 14px; }
+.cacts .btn .ic { margin: 0; }
+.cacts .ext { margin-left: -2px; opacity: .75; font-size: .85em; }
+.ibar { display: inline-flex; height: 34px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.ibar .ib { display: inline-grid; place-items: center; width: 36px; height: 100%; padding: 0; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--dim); cursor: pointer; font: inherit; }
+.ibar .ib:first-child { border-left: 0; }
+.ibar .ib:hover { color: var(--accent); background: var(--bg2); text-decoration: none; }
+.ibar .ib .ic { width: 17px; height: 17px; }
+.lk-chips:not(.open) .lk-x { display: none; }
+.lk-chip.lk-tog { font: inherit; cursor: pointer; color: var(--dim); }
+/* 角色頁按鈕：半透明，透出背景圖 */
+.cacts .btn:not(.primary), .ibar { background: color-mix(in srgb, var(--panel) 55%, transparent); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.cacts .btn.primary { background: color-mix(in srgb, var(--accent) 82%, transparent); border-color: transparent; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+/* 角色完整編輯頁：相關連結 */
+.lkedit #lkRows { display: flex; flex-direction: column; gap: 6px; }
+.lkrow { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 6px; align-items: center; }
+.lkrow input { min-width: 0; width: 100%; box-sizing: border-box; }
+.lkadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lkadd select { max-width: 100%; }
+@media (max-width: 560px) { .lkrow { grid-template-columns: auto minmax(0, 1fr) auto; } .lkrow .lkgrip { grid-row: 1 / 3; } .lkrow input[name="lk_url[]"] { grid-column: 2; grid-row: 2; } .lkrow .lkrm { grid-row: 1 / 3; grid-column: 3; } }
+.lkgrip { color: var(--dim); cursor: grab; user-select: none; padding: 0 2px; }
+.lkgrip:hover { color: var(--accent); }
+.lkrow.lk-moving { opacity: .45; }

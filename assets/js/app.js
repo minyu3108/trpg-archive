@@ -81,6 +81,31 @@
     });
   }
 
+  // 角色頁、劇本頁的連結太多時：按「還有 N 個」展開，再按一次收起
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.lk-tog');
+    if (!b) return;
+    var box = b.closest('.lk-chips'), open = box.classList.toggle('open');
+    b.textContent = open ? '收起 ▴' : b.getAttribute('data-more');
+  });
+
+  // 其他頁的顯示方式切換（例如常用網站）：<span class="viewsw" data-for="要切換的區塊" data-key="記住用的名稱">，按鈕的 data-view 會變成 v-○○ class
+  [].forEach.call(document.querySelectorAll('.viewsw[data-for]'), function (sw) {
+    var box = document.querySelector(sw.getAttribute('data-for')), key = sw.getAttribute('data-key');
+    if (!box) return;
+    var modes = [].map.call(sw.querySelectorAll('[data-view]'), function (b) { return b.getAttribute('data-view'); });
+    function set(v, save) {
+      modes.forEach(function (m) { if (m) box.classList.remove('v-' + m); });
+      if (v) box.classList.add('v-' + v);
+      [].forEach.call(sw.querySelectorAll('[data-view]'), function (b) { b.classList.toggle('on', b.getAttribute('data-view') === v); });
+      if (save && key) { try { localStorage.setItem(key, v); } catch (e) {} }
+    }
+    var saved = '';
+    if (key) { try { saved = localStorage.getItem(key) || ''; } catch (e) {} }
+    set(modes.indexOf(saved) > -1 ? saved : '', false);
+    sw.addEventListener('click', function (e) { var b = e.target.closest('[data-view]'); if (b) set(b.getAttribute('data-view'), true); });
+  });
+
   // 影片卡片：點縮圖才載入 YouTube 播放器（youtube-nocookie），平常只有一張縮圖
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('.vthumb');

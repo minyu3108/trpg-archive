@@ -53,7 +53,7 @@ function tag_scenarios(array $imgIds, $names, $mode) {
 
 /** 沒有圖片也沒有故事使用的劇本／活動標籤自動清掉 */
 function cleanup_scenarios() {
-    db()->exec('DELETE FROM scenarios WHERE id NOT IN (SELECT scenario_id FROM image_scenarios) AND id NOT IN (SELECT scenario_id FROM story_scenarios) AND id NOT IN (SELECT scenario_id FROM video_scenarios) AND id NOT IN (SELECT scenario_id FROM bgm_scenarios)');
+    db()->exec('DELETE FROM scenarios WHERE id NOT IN (SELECT scenario_id FROM image_scenarios) AND id NOT IN (SELECT scenario_id FROM story_scenarios) AND id NOT IN (SELECT scenario_id FROM video_scenarios) AND id NOT IN (SELECT scenario_id FROM bgm_scenarios) AND id NOT IN (SELECT scenario_id FROM link_scenarios)');
 }
 
 /** 取代某則故事的劇本／活動標籤。$names 可以是「A、B」字串或陣列 */

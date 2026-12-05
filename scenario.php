@@ -64,6 +64,7 @@ page_head($sc['name'], ['active' => 'scenarios']);
   <?php foreach ($cnt as $cid => $n): ?><a class="pl" href="<?= h(url('character.php?id=' . (int)$cid)) ?>"><?= h($nm[$cid]) ?></a><?php endforeach; ?>
 </div>
 <?php endif; ?>
+<?= link_chips_html(links_for('sc', $id), $admin ? url('links.php?sc=' . $id . '&back=' . rawurlencode($_SERVER['REQUEST_URI'])) : '') ?>
 
 <?php if ($stories): ?>
 <h2 class="sc-sec">故事 <small><?= count($stories) ?></small></h2>

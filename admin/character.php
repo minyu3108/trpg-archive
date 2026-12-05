@@ -52,12 +52,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     list($iid, $perr) = ingest_url((string)$_POST['portrait_url'], !empty($_POST['portrait_dl']), 'portrait', [$id], $v['name'] . ' 立繪');
                 }
                 if ($iid) set_portrait($id, $iid);
+                if (isset($_POST['lk_present'])) save_char_links($id, (array)($_POST['lk_id'] ?? []), (array)($_POST['lk_title'] ?? []), (array)($_POST['lk_url'] ?? []));
                 if ($perr) flash($msg . '，但立繪沒有設定成功：' . $perr, 'err');
                 else flash($msg);
                 redirect(url('admin/character.php?id=' . $id));
             }
         }
     }
+}
+
+// 相關連結：這位角色已標的網站，和還沒標的（可以從清單加入）
+$myLinks = $c ? links_for('c', $id) : [];
+$otherLinks = [];
+if ($c) {
+    $mineIds = array_map(function ($l) { return (int)$l['id']; }, $myLinks);
+    foreach (db()->query('SELECT id, title, url, category FROM links ORDER BY (category = \'\'), category, sort_order, title') as $l) if (!in_array((int)$l['id'], $mineIds, true)) $otherLinks[] = $l;
 }
 
 $mine = [];
@@ -84,6 +93,24 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead">從試算表讀取名稱與 PL</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
   <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
   <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
+
+  <fieldset class="lkedit">
+    <legend>相關連結 <span class="dim" style="font-weight:normal">（會出現在角色頁；網站名稱空白會自動抓）</span></legend>
+    <input type="hidden" name="lk_present" value="1">
+    <div id="lkRows">
+      <?php foreach ($myLinks as $l): ?>
+      <div class="lkrow"><span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]" value="<?= (int)$l['id'] ?>"><input name="lk_title[]" value="<?= h($l['title']) ?>" placeholder="網站名稱" maxlength="100"><input name="lk_url[]" value="<?= h($l['url']) ?>" placeholder="https://…"><button type="button" class="btn sm ghost lkrm" title="只拿掉這位角色的標記，網站本身還在常用網站">移除</button></div>
+      <?php endforeach; ?>
+    </div>
+    <div class="lkadd">
+      <button type="button" class="btn sm" id="lkNew">＋ 新增連結</button>
+      <?php if ($otherLinks): ?>
+      <select id="lkPick"><option value="">或從常用網站加入…</option>
+        <?php foreach ($otherLinks as $l): ?><option value="<?= (int)$l['id'] ?>" data-url="<?= h($l['url']) ?>"><?= h(($l['category'] !== '' ? $l['category'] . '｜' : '') . $l['title']) ?></option><?php endforeach; ?>
+      </select>
+      <?php endif; ?>
+    </div>
+  </fieldset>
 
   <fieldset id="portraitBox">
     <legend>立繪 <span class="dim" style="font-weight:normal">（可以把圖片拖到這頁任何地方）</span></legend>
@@ -146,5 +173,53 @@ AdminKit.pageDrop('放開就設為立繪', function (files, links) {
   pv.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
+// 相關連結：新增一列、從常用網站加入、移除；貼網址後名稱空白就自動抓
+(function () {
+  var rows = document.getElementById('lkRows');
+  if (!rows) return;
+  function row(id, title, url) {
+    var d = document.createElement('div'); d.className = 'lkrow';
+    d.innerHTML = '<span class="lkgrip" draggable="true" title="拖曳調整順序">⠿</span><input type="hidden" name="lk_id[]"><input name="lk_title[]" placeholder="網站名稱（空白會自動抓）" maxlength="100"><input name="lk_url[]" placeholder="https://…"><button type="button" class="btn sm ghost lkrm">移除</button>';
+    d.children[1].value = id; d.children[2].value = title; d.children[3].value = url;
+    rows.appendChild(d); return d;
+  }
+  document.getElementById('lkNew').onclick = function () { row('0', '', '').children[3].focus(); };
+  // 拖曳 ⠿ 調整順序（儲存後就是角色頁的順序）
+  var dragRow = null;
+  rows.addEventListener('dragstart', function (e) {
+    var g = e.target.closest && e.target.closest('.lkgrip'); if (!g) return;
+    dragRow = g.parentNode; e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/x-lk-row', '1'); } catch (er) {}
+    e.dataTransfer.setDragImage(dragRow, 12, 12);
+    setTimeout(function () { if (dragRow) dragRow.classList.add('lk-moving'); }, 0);
+  });
+  rows.addEventListener('dragover', function (e) {
+    if (!dragRow) return;
+    e.preventDefault(); e.stopPropagation();
+    var r = e.target.closest && e.target.closest('.lkrow');
+    if (!r || r === dragRow) return;
+    var b = r.getBoundingClientRect();
+    rows.insertBefore(dragRow, e.clientY < b.top + b.height / 2 ? r : r.nextSibling);
+  });
+  rows.addEventListener('drop', function (e) { if (dragRow) { e.preventDefault(); e.stopPropagation(); } });
+  document.addEventListener('dragend', function () { if (dragRow) { dragRow.classList.remove('lk-moving'); dragRow = null; } });
+  var pick = document.getElementById('lkPick');
+  if (pick) pick.onchange = function () {
+    var o = pick.options[pick.selectedIndex]; if (!o.value) return;
+    row(o.value, o.text.replace(/^.*｜/, ''), o.getAttribute('data-url'));
+    o.remove(); pick.selectedIndex = 0;
+  };
+  rows.addEventListener('click', function (e) { var b = e.target.closest('.lkrm'); if (b) b.parentNode.remove(); });
+  rows.addEventListener('change', function (e) {
+    var u = e.target; if (u.name !== 'lk_url[]') return;
+    var t = u.previousElementSibling, v = u.value.trim();
+    if (!v || t.value.trim()) return;
+    var fd = new FormData(); fd.append('do', 'link_title'); fd.append('url', v); fd.append('csrf', APP.csrf);
+    t.placeholder = '正在抓網站名稱…';
+    fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); })
+      .then(function (r) { t.placeholder = '網站名稱（空白會自動抓）'; if (!t.value.trim() && r && (r.title || r.host)) t.value = r.title || r.host; })
+      .catch(function () { t.placeholder = '網站名稱（空白會自動抓）'; });
+  });
+})();
 AdminKit.bindSheet(document.getElementById('sheetUrl'), document.querySelector('input[name=name]'), document.getElementById('plInput'), document.getElementById('sheetMsg'), document.getElementById('sheetRead'));
 </script>

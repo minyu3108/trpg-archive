@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 26;
+const SCHEMA_VER = 28;
 
 function schema_sql() {
     return [
@@ -179,6 +179,23 @@ function schema_sql() {
             CONSTRAINT fk_si_story FOREIGN KEY (story_id) REFERENCES stories (id) ON DELETE CASCADE,
             CONSTRAINT fk_si_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 常用網站可以標角色、劇本／活動（選填）
+        "CREATE TABLE IF NOT EXISTS link_characters (
+            link_id INT UNSIGNED NOT NULL,
+            character_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (link_id, character_id),
+            KEY idx_lc_char (character_id),
+            CONSTRAINT fk_lc_link FOREIGN KEY (link_id) REFERENCES links (id) ON DELETE CASCADE,
+            CONSTRAINT fk_lc_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS link_scenarios (
+            link_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (link_id, scenario_id),
+            KEY idx_ls_sc (scenario_id),
+            CONSTRAINT fk_ls_link FOREIGN KEY (link_id) REFERENCES links (id) ON DELETE CASCADE,
+            CONSTRAINT fk_ls_sc FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         // 角色頁的小貼紙：x＝中心點在頁面寬度的位置（%）、y＝中心點離頁面頂端的距離（px）、w＝寬度（px）、rot＝旋轉角度
         "CREATE TABLE IF NOT EXISTS character_stickers (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -251,6 +268,9 @@ function run_schema(PDO $pdo) {
     foreach ($pdo->query("SELECT id, author FROM images WHERE author REGEXP '[,，/／;；]'")->fetchAll() as $r) $fixA->execute([author_norm($r['author']), (int)$r['id']]);
     // 版本 26：貼紙可以設成「不固定」，訪客能拖動，但重新整理就回到原位
     ensure_column($pdo, 'character_stickers', 'movable', 'TINYINT(1) NOT NULL DEFAULT 0');
+    // 版本 28：角色、劇本頁的相關連結可以排順序（0＝還沒排，排在最後）
+    ensure_column($pdo, 'link_characters', 'sort', 'INT NOT NULL DEFAULT 0');
+    ensure_column($pdo, 'link_scenarios', 'sort', 'INT NOT NULL DEFAULT 0');
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);

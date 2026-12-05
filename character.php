@@ -117,12 +117,18 @@ page_head($c['name']);
       </ol>
     </div>
     <?php elseif ($scList): ?><p class="pls"><span class="dim">劇本／活動</span> <?php foreach ($scList as $x): ?><a class="sc-tag" href="<?= h(url('scenario.php?id=' . (int)$x['id'])) ?>"># <?= h($x['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
-    <div class="actions">
-      <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer">開啟角色卡 ↗</a><?php endif; ?>
-      <a class="btn" href="<?= h(url('gallery.php?c=' . $id)) ?>">在圖庫中檢視</a>
-      <?php if (is_admin()): ?><a class="btn ghost" href="<?= h(url('admin/images.php?c=' . $id . '&kind=')) ?>">後台圖片</a><?php endif; ?>
-      <?php if (is_admin()): ?><button type="button" class="btn ghost" data-qe="<?= $id ?>">快速編輯</button><a class="btn ghost" href="<?= h(url('admin/character.php?id=' . $id)) ?>">完整編輯頁</a><?php endif; ?>
+    <div class="actions cacts">
+      <?php if ($hasSheet): ?><a class="btn primary" href="<?= h($c['sheet_url']) ?>" target="_blank" rel="noopener noreferrer" title="在新分頁開啟角色卡"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg>角色卡<span class="ext">↗</span></a><?php endif; ?>
+      <span class="ibar" role="group" aria-label="更多">
+        <a class="ib" href="<?= h(url('gallery.php?c=' . $id)) ?>" title="在圖庫中檢視" aria-label="在圖庫中檢視"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg></a>
+        <?php if (is_admin()): ?>
+        <a class="ib" href="<?= h(url('admin/images.php?c=' . $id . '&kind=')) ?>" title="後台圖片" aria-label="後台圖片"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="2"/><path d="M3 17V5a2 2 0 0 1 2-2h12"/><path d="M21 17l-4-4-6 6"/></svg></a>
+        <button type="button" class="ib" data-qe="<?= $id ?>" title="快速編輯" aria-label="快速編輯"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <a class="ib" href="<?= h(url('admin/character.php?id=' . $id)) ?>" title="完整編輯頁" aria-label="完整編輯頁"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></a>
+        <?php endif; ?>
+      </span>
     </div>
+    <?= link_chips_html(links_for('c', $id), is_admin() ? url('links.php?c=' . $id . '&back=' . rawurlencode($_SERVER['REQUEST_URI'])) : '', false) ?>
     <?php if (trim((string)$c['note']) !== ''): ?><div class="note"><?= nl2br(h($c['note'])) ?></div><?php endif; ?>
   </div>
 </section>
