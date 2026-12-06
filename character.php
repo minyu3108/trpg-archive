@@ -69,11 +69,7 @@ foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
 $pageTheme = setting('char_theme_' . $id, '');   // 這位角色頁自己的亮暗（空白＝跟隨全站）
 page_head($c['name'], ['theme' => $pageTheme]);
 ?>
-<?php if (!empty($c['bg_file'])):
-    // 背景：依圖片長寬比算出大小與位置（和全站背景、bgadjust.js 同一套算法）
-    $bgc = bg_css($c['bg_file'], $c['bg_fit'] ?? '', (int)($c['bg_zoom'] ?? 100), $c['bg_x'] ?? 50, $c['bg_y'] ?? 50, (int)($c['bg_pm'] ?? 0));
-    $bgAr = $bgc['ar']; $bgFit = $bgc['fit']; $bgSize = $bgc['size']; $bgPos = $bgc['pos'];
-?><div class="cbg<?= $bgFit === 'contain' ? ' contain' : '' ?>" data-ar="<?= $bgAr ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-size:<?= $bgSize ?>;background-position:<?= $bgPos ?><?= bg_blur_css(setting('char_bgblur_' . $id, '0')) ?>" aria-hidden="true"></div><?php endif; ?>
+<?php $bgLayers = bg_layers_resolve(bg_layers_char_raw($c), 'char'); echo bg_layers_html($bgLayers, 'cbg'); ?>
 <div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
 <?php if ($prevC): ?><span class="cn-arrows">
   <a class="cn-prev" id="cnPrev" href="<?= h(url('character.php?id=' . (int)$prevC['id'])) ?>" aria-label="上一位" title="上一位：<?= h($prevC['name']) ?>（鍵盤 ←）"><span class="cn-ar">‹</span></a>
@@ -194,7 +190,7 @@ page_head($c['name'], ['theme' => $pageTheme]);
         return array_map(function ($x) { unset($x['k']); return $x; }, $out);
     };
     $els = $shared('element'); $bgs = $shared('bg');
-    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'bgbl' => (int)setting('char_bgblur_' . $id, '0'), 'imgs' => $pimgs, 'els' => $els, 'bgs' => $bgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'bgbl' => (int)setting('char_bgblur_' . $id, '0'), 'bgLayers' => bg_layers_js($bgLayers), 'kinds' => KINDS, 'imgs' => $pimgs, 'els' => $els, 'bgs' => $bgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
 <details class="relbox">

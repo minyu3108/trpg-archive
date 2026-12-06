@@ -2,13 +2,14 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.16.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.17.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
 require __DIR__ . '/schema.php';
 require __DIR__ . '/chars.php';
 require __DIR__ . '/stories.php';
+require __DIR__ . '/bglayers.php';
 require __DIR__ . '/videos.php';
 require __DIR__ . '/bgm.php';
 require_once __DIR__ . '/rich.php';
@@ -163,28 +164,15 @@ function pers_cfg($m) {
         'acc' => $acc, 'ink' => $acc !== '' ? accent_ink($acc) : '',
         'panel' => hex_ok(pers_get('panel', $m, '')), 'bg' => hex_ok(pers_get('bg', $m, '')),
         'fg' => hex_ok(pers_get('fg', $m, '')), 'fg2' => hex_ok(pers_get('fg2', $m, '')),   // 文字主色、次色
-        'sbg' => null,
+        'sbgs' => [],
     ];
-    $id = (int)pers_get('site_bg_id', $m, '0');
-    if ($id) {
-        try {
-            $st = db()->prepare('SELECT id, file, thumb FROM images WHERE id = ?'); $st->execute([$id]);
-            if ($im = $st->fetch()) {
-                $b = ['id' => (int)$im['id'], 'url' => asset($im['file']), 'thumb' => asset($im['thumb'] ?: $im['file']),
-                      'op' => max(3, min(100, (int)pers_get('site_bg_op', $m, '18'))),
-                      'x' => max(0, min(100, (float)pers_get('site_bg_x', $m, '50'))), 'y' => max(0, min(100, (float)pers_get('site_bg_y', $m, '50'))),
-                      'z' => max(10, min(1000, (int)pers_get('site_bg_z', $m, '100'))), 'bl' => max(0, min(30, (int)pers_get('site_bg_bl', $m, '0'))), 'fit' => pers_get('site_bg_fit', $m, 'cover') === 'contain' ? 'contain' : 'cover'];
-                $b['css'] = bg_css($im['file'], $b['fit'], $b['z'], $b['x'], $b['y'], 2);
-                $c['sbg'] = $b;
-            }
-        } catch (Throwable $e) { /* 資料庫還沒好（安裝頁）就不顯示 */ }
-    }
+    try { $c['sbgs'] = bg_layers_resolve(bg_layers_site_raw($m), 'site'); } catch (Throwable $e) { $c['sbgs'] = []; }   // 資料庫還沒好（安裝頁）就不顯示
     return $cache[$m] = $c;
 }
 /** <html> 上放兩套設定（page_head 和播放器外殼 player.php 共用） */
 function html_root_attrs() {
     $j = ['l' => pers_cfg('l'), 'd' => pers_cfg('d')];
-    foreach ($j as &$c) unset($c['sbg']); unset($c);   // 背景圖另外用兩層 div
+    foreach ($j as &$c) unset($c['sbgs']); unset($c);   // 背景圖另外用 div 一層一層疊
     return ' data-pers="' . h(json_encode($j, JSON_UNESCAPED_SLASHES)) . '"';
 }
 /** 依深淺色套用個人化的小程式（放在 <head>，要在主題判斷之後） */
@@ -207,15 +195,10 @@ function bg_blur_css($px) {
     $px = max(0, min(30, (int)$px));
     return $px ? ';filter:blur(' . $px . 'px);transform:scale(' . round(1 + $px * 0.006, 3) . ')' : '';
 }
-/** 全站背景圖：淺色、深色模式各一層，CSS 依目前模式只顯示一層；角色頁有自己的背景圖時都不顯示 */
+/** 全站背景圖：淺色、深色模式各一串圖層，CSS 依目前模式只顯示一邊；角色頁有自己的背景圖時都不顯示 */
 function site_bg_html() {
     $o = '';
-    foreach (['l', 'd'] as $m) {
-        $b = pers_cfg($m)['sbg'];
-        if (!$b) continue;
-        $o .= '<div class="sitebg sb-' . $m . ($b['fit'] === 'contain' ? ' contain' : '') . '" data-ar="' . $b['css']['ar'] . '" style="background-image:url(\'' . h(str_replace("'", '%27', $b['url'])) . '\');opacity:'
-            . round($b['op'] / 100, 2) . ';background-size:' . $b['css']['size'] . ';background-position:' . $b['css']['pos'] . bg_blur_css($b['bl']) . '"></div>';
-    }
+    foreach (['l', 'd'] as $m) $o .= bg_layers_html(pers_cfg($m)['sbgs'], 'sitebg sb-' . $m);
     return $o;
 }
 
@@ -303,7 +286,7 @@ function page_foot($scripts = []) {
     // 登入狀態下，前台頁面也載入快速編輯所需的資料與腳本
     if (is_admin() && (empty($GLOBALS['admin_page']) || defined('ADMIN_VIEW'))) {
         echo chars_for_js();
-        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/quick.js'], $scripts);
+        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/bglayers.js', 'assets/js/quick.js'], $scripts);
     }
     echo '<script src="' . h(url('assets/js/app.js')) . '?v=' . asset_v('assets/js/app.js') . '"></script>';
     foreach ($scripts as $s) {

@@ -71,7 +71,7 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
   <label>日期（選填，列表依日期排序；沒填就用建立日）<input name="written_at" type="date" min="1000-01-01" max="9999-12-31" value="<?= h((string)$v['written_at']) ?>"></label>
   <label>簡介（選填，會顯示在列表上）<textarea name="summary" rows="3"><?= h($v['summary']) ?></textarea></label>
   <div class="field simbox" id="simBox" data-init="<?= h(json_encode($simInit, JSON_UNESCAPED_UNICODE)) ?>" data-story="<?= $s ? h(url('story.php?id=' . $id)) : '' ?>">
-    <span class="lbl">背景（選填）：鋪在整頁後面，和角色頁的背景一樣可以調整明顯程度、位置、縮放、霧面</span>
+    <span class="lbl">背景（選填）：鋪在整頁後面，可以疊很多層，每層各自調整</span>
     <div class="sim-bg"></div>
     <span class="lbl">上方／右側的配圖（選填）</span>
     <div class="siml sim-col"></div>

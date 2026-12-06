@@ -42,25 +42,12 @@
   function btn(text, cls, fn, title) { var b = el('button', 'btn sm ' + (cls || ''), text); b.type = 'button'; b.onclick = fn; if (title) b.title = title; return b; }
 
   function render() {
-    // 1. 背景：只看第一張背景；多的（舊資料）列出來讓人移除
+    // 1. 背景：可以疊很多層，到故事頁用 🖼 編輯（這裡只放連結）
     bgHost.innerHTML = '';
-    var bgs = []; list.forEach(function (r, i) { if (r.pos === 'bg') bgs.push(i); });
-    var bar = el('div', 'sim-bgrow');
-    if (bgs.length) {
-      var r0 = list[bgs[0]], th = el('img', 'sim-bgimg'); th.src = r0.thumb; th.alt = r0.title || ''; bar.appendChild(th);
-    } else bar.appendChild(el('span', 'sim-bgimg none', '無'));
-    var ctl = el('div', 'simctl');
-    ctl.appendChild(btn(bgs.length ? '換一張' : '選擇背景', '', function () { openPick('bg'); }));
-    if (bgs.length) {
-      ctl.appendChild(btn('不用背景', 'ghost', function () { remove(bgs[0]); }));
-      if (storyUrl) { var a = el('a', 'btn sm ghost', '到故事頁調整 ↗'); a.href = storyUrl + '#bgadj'; a.target = '_blank'; a.title = '在故事頁調整明顯程度、位置、縮放、霧面（剛換的背景要先儲存這頁才會出現）'; ctl.appendChild(a); }
-      else ctl.appendChild(el('span', 'dim', '儲存後可以到故事頁調整明顯程度、位置、縮放、霧面'));
-    }
+    var bar = el('div', 'sim-bgrow'), ctl = el('div', 'simctl');
+    if (storyUrl) { var a = el('a', 'btn sm', '到故事頁編輯背景 ↗'); a.href = storyUrl + '#bgadj'; a.target = '_blank'; a.title = '在故事頁新增、排序、調整每一層背景'; ctl.appendChild(a); }
+    else ctl.appendChild(el('span', 'dim', '儲存後可以到故事頁按 🖼 編輯背景'));
     bar.appendChild(ctl); bgHost.appendChild(bar);
-    bgs.slice(1).forEach(function (i) {
-      var w = row(list[i]); w.appendChild(el('span', 'dim', '多的背景（不會顯示）'));
-      w.appendChild(btn('移除', 'ghost', function () { remove(i); })); bgHost.appendChild(w);
-    });
 
     // 2. 上方／右側
     colHost.innerHTML = '';

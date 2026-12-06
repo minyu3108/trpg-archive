@@ -122,10 +122,10 @@
       var n = (String(str).match(/[\d.]+/g) || ['0', '0', '0']).slice(0, 3).map(Number);
       return /^color\(/.test(str) ? n.map(function (v) { return v * 255; }) : n;
     }
-    function layer() {
-      var c = document.querySelector('.cbg, .sbg'); if (c) return c;
-      var s = document.querySelector('.sitebg.sb-' + (R.getAttribute('data-theme') === 'dark' ? 'd' : 'l'));
-      return s && getComputedStyle(s).display !== 'none' ? s : null;
+    function layers() {   // 目前看得到的背景圖層（由下到上）：角色頁／故事頁自己的，沒有就看全站背景
+      var c = document.querySelectorAll('.cbg, .sbg'); if (c.length) return [].slice.call(c);
+      var s = [].slice.call(document.querySelectorAll('.sitebg.sb-' + (R.getAttribute('data-theme') === 'dark' ? 'd' : 'l')));
+      return s.filter(function (x) { return getComputedStyle(x).display !== 'none'; });
     }
     function sample(url, cb) {
       if (url in cache) return cb(cache[url]);
@@ -191,8 +191,13 @@
       return { x: pos(cs.backgroundPositionX, W0 - w, false), y: pos(cs.backgroundPositionY, H0 - h, true), w: w, h: h,
                rep: cs.backgroundRepeat.indexOf('no-repeat') < 0, op: +cs.opacity || 0 };
     }
-    // 畫面上某一點後面的顏色＝底色和背景圖（照透明度）混起來
-    function backAt(px, py, G, st, base) {
+    // 畫面上某一點後面的顏色＝底色和每層背景圖（照透明度、由下到上）混起來
+    function backAt(px, py, ls, base) {
+      var c = base;
+      ls.forEach(function (o) { c = backOne(px, py, o.G, o.st, c); });
+      return c;
+    }
+    function backOne(px, py, G, st, base) {
       var u = (px - G.x) / G.w, v = (py - G.y) / G.h;
       if (G.rep) { u -= Math.floor(u); v -= Math.floor(v); } else if (u < 0 || u >= 1 || v < 0 || v >= 1) return base;
       var i = (Math.min(st.h - 1, Math.floor(v * st.h)) * st.w + Math.min(st.w - 1, Math.floor(u * st.w))) * 4, d = st.d;
@@ -201,21 +206,29 @@
     var LOC = null;   // 有背景圖時：{ st, G, base, els }，捲動時重算畫面上看得到的字
     function local() {
       if (!LOC) return;
-      var H0 = innerHeight, o = LOC;
-      o.els.forEach(function (x) {
-        var r = x.e.getBoundingClientRect(); if (r.bottom < 0 || r.top > H0 || !r.width) return;
-        var cy = r.top + r.height / 2, sum = [0, 0, 0];
-        [0.15, 0.5, 0.85].forEach(function (f) { var c = backAt(r.left + r.width * f, cy, o.G, o.st, o.base); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; });
-        var g = css(glowFor([sum[0] / 3, sum[1] / 3, sum[2] / 3], x.c));
-        if (g !== x.g) { x.g = g; x.e.style.setProperty('--glow-c', g); }
+      var H0 = innerHeight, o = LOC, vis = [], rects = [];
+      // 先全部讀位置、再全部寫樣式：邊讀邊寫會讓瀏覽器每一段字都重算一次版面，手機捲動會頓
+      o.els.forEach(function (x) { var r = x.e.getBoundingClientRect(); if (r.bottom < 0 || r.top > H0 || !r.width) return; vis.push(x); rects.push(r); });
+      var out = vis.map(function (x, i) {
+        var r = rects[i], cy = r.top + r.height / 2, sum = [0, 0, 0];
+        [0.15, 0.5, 0.85].forEach(function (f) { var c = backAt(r.left + r.width * f, cy, o.ls, o.base); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; });
+        return css(glowFor([sum[0] / 3, sum[1] / 3, sum[2] / 3], x.c));
       });
+      vis.forEach(function (x, i) { if (out[i] !== x.g) { x.g = out[i]; x.e.style.setProperty('--glow-c', out[i]); } });
     }
-    var ticking = false;
-    function onScroll() { if (!LOC || ticking) return; ticking = true; requestAnimationFrame(function () { ticking = false; local(); }); }
+    var ticking = false, lastY = -9999, lastT = 0;
+    // 捲動中最多每 120ms、且至少移動 24px 才重算一次；停下來後再補算一次
+    function onScroll() {
+      if (!LOC) return;
+      var now = Date.now();
+      clearTimeout(onScroll.t); onScroll.t = setTimeout(function () { lastY = scrollY; local(); }, 140);
+      if (ticking || now - lastT < 120 || Math.abs(scrollY - lastY) < 24) return;
+      ticking = true; requestAnimationFrame(function () { ticking = false; lastT = Date.now(); lastY = scrollY; local(); });
+    }
     addEventListener('scroll', onScroll, { passive: true });
-    addEventListener('resize', function () { if (LOC) { LOC.G = geom(LOC.L, LOC.st); onScroll(); } });
+    addEventListener('resize', function () { if (LOC) { LOC.ls.forEach(function (o) { o.G = geom(o.L, o.st); }); lastY = -9999; onScroll(); } });
     function update() {
-      var bs = getComputedStyle(document.body), tl = lum(rgbOf(bs.color)), bl = lum(rgbOf(bs.backgroundColor)), L = layer();
+      var bs = getComputedStyle(document.body), tl = lum(rgbOf(bs.color)), bl = lum(rgbOf(bs.backgroundColor)), Ls = layers();
       // 卡片裡的光暈：卡片底色和字的反差夠就用卡片底色，不夠就改用白或黑
       var opp = tl > 0.18 ? '#000' : '#fff';
       var pl = lum(rgbOf(getComputedStyle(R).getPropertyValue('--panel-solid').trim() ? (function () { var t = document.createElement('i'); t.style.color = 'var(--panel-solid)'; document.body.appendChild(t); var c = getComputedStyle(t).color; t.remove(); return c; })() : 'rgb(0,0,0)'));
@@ -239,24 +252,29 @@
         var diff = Math.abs(c[0] - tc[0]) + Math.abs(c[1] - tc[1]) + Math.abs(c[2] - tc[2]);
         if (diff > 40 && mx > 0 && (mx - mn) / mx > 0.25) { e.style.setProperty('--gk-c', '0.35'); e.setAttribute('data-gkc', ''); }
       });
-      function done(st) {
+      function done(sts) {
         // 有背景圖：每段字各自看它後面那一塊的顏色來挑光暈色；沒有背景圖：每段字對底色挑（有上色的字才需要另外設）
         LOC = null;
-        if (st && st.d) {
+        var use = []; sts.forEach(function (st, i) { if (st && st.d) use.push({ L: Ls[i], st: st, G: geom(Ls[i], st) }); });
+        if (use.length) {
           txt.forEach(function (x) { x.e.setAttribute('data-glc', ''); });
-          LOC = { L: L, st: st, G: geom(L, st), base: bgc, els: txt }; local();
+          LOC = { ls: use, base: bgc, els: txt }; local();
         } else {
           txt.forEach(function (x) { if (!x.e.style.color) return; x.e.style.setProperty('--glow-c', css(glowFor(bgc, x.c))); x.e.setAttribute('data-glc', ''); });
         }
         var near = bl;
-        if (st) { var op = +getComputedStyle(L).opacity || 0, p = tl > bl ? st.hi : st.lo; near = bl * (1 - op) + p * op; }
+        sts.forEach(function (st, i) { if (!st) return; var op = +getComputedStyle(Ls[i]).opacity || 0, p = tl > bl ? st.hi : st.lo; near = near * (1 - op) + p * op; });
         var a = Math.max(tl, near), b = Math.min(tl, near), cr = (a + 0.05) / (b + 0.05);
         var f = cr >= 10 ? 0.3 : cr <= 3 ? 1 : 1 - (cr - 3) / 7 * 0.7;
         document.body.style.setProperty('--gk-auto', f.toFixed(2));
       }
-      var m = L && getComputedStyle(L).backgroundImage.match(/url\(["']?(.*?)["']?\)/);
-      if (!m) return done(null);
-      sample(m[1], done);
+      if (!Ls.length) return done([]);
+      var sts = [], left = Ls.length;
+      Ls.forEach(function (l, i) {
+        var m = getComputedStyle(l).backgroundImage.match(/url\(["']?(.*?)["']?\)/);
+        if (!m) { sts[i] = null; if (!--left) done(sts); return; }
+        sample(m[1], function (st) { sts[i] = st; if (!--left) done(sts); });
+      });
     }
     window.updateGlowAuto = update;
     update();
@@ -587,11 +605,16 @@
         var r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = st(cur);
         drag = { mode: 'size', cx: cx, cy: cy, d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1, a0: Math.atan2(e.clientY - cy, e.clientX - cx), w0: d.w, r0: d.rot };
       } else if (t.classList && t.classList.contains('stk-move') && layer.contains(t)) {
+        // 手指：第一下只是選取貼紙（不擋捲動），選取後再按住才能拖動；這樣手指放在貼紙上也能正常滑動頁面
+        if (e.pointerType === 'touch' && cur !== t) {
+          if (cur) cur.classList.remove('stk-sel');
+          ensureFrame(); cur = t; t.classList.add('stk-sel'); place(); return;
+        }
         e.preventDefault();
         ensureFrame(); cur = t; place();
         drag = { mode: 'move', x: e.clientX, y: e.clientY, d0: st(t), lw: layer.getBoundingClientRect().width };
         t.classList.add('dragging');
-      } else { cur = null; place(); return; }   // 點到別的地方：收起選取框
+      } else { if (cur) cur.classList.remove('stk-sel'); cur = null; place(); return; }   // 點到別的地方：收起選取框
       DragScroll.start(e, moveTo);
     });
     function moveTo(e) {
@@ -602,7 +625,7 @@
         d.y = drag.d0.y + (e.clientY - drag.y) + dy;
       } else {
         var cy = drag.cy - dy;
-        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * Math.hypot(e.clientX - drag.cx, e.clientY - cy) / drag.d0)));
+        d.w = Math.max(8, Math.min(4000, Math.round(drag.w0 * Math.hypot(e.clientX - drag.cx, e.clientY - cy) / drag.d0)));
         var rot = drag.r0 + (Math.atan2(e.clientY - cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
         if (e.shiftKey) rot = Math.round(rot / 15) * 15;
         d.rot = Math.round(((rot % 360) + 540) % 360 - 180);

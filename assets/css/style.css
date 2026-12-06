@@ -560,8 +560,15 @@ a.pl:hover, a.sc-tag:hover { background: var(--accent); color: var(--accent-ink)
 .egg a:hover { opacity: 1; color: var(--accent); }
 /* 關係圖 */
 .rg-wrap { display: grid; grid-template-columns: 1fr 240px; gap: 12px; align-items: start; }
+.rg-wrap.wide { grid-template-columns: 1fr; }
+.rg-wrap.wide .rg-side ul { max-height: none; columns: 3 200px; }
+.rg .n.face { fill: transparent; }
+.rg .ni { pointer-events: none; }
+.rg-ctl select, .rg-ctl .rg-wide { font-size: inherit; }
+.rg-ctl label { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 800px) { .rg-wrap { grid-template-columns: 1fr; } }
-.rg { width: 100%; height: 68vh; min-height: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; display: block; }
+.rg { width: 100%; height: 68vh; min-height: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); touch-action: pan-y; display: block; }   /* 手指放在圖上還是可以上下捲動頁面；只有拖節點時才不捲 */
+.rg .n { touch-action: none; }
 .rg text { font-size: 11px; fill: var(--ink); pointer-events: none; paint-order: stroke; stroke: var(--panel-solid); stroke-width: 3px; }
 .rg .e { stroke: var(--dim); fill: none; }
 .rg .n { fill: var(--accent); cursor: pointer; stroke: var(--panel-solid); stroke-width: 1.5px; }
@@ -989,7 +996,8 @@ body.stk-editing .stk.nsfw { filter: none; }
 .stk-frame .stk-knob { position: absolute; right: -10px; bottom: -10px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: grab; pointer-events: auto; touch-action: none; }
 body.stk-editing .stk { touch-action: none; }
 /* 不固定的貼紙：訪客可以拖動 */
-.stk.stk-move { pointer-events: auto; cursor: grab; touch-action: none; }
+.stk.stk-move { pointer-events: auto; cursor: grab; touch-action: pan-y pinch-zoom; }   /* 沒選取時不擋頁面捲動 */
+.stk.stk-move.stk-sel, .stk-vframe .stk-knob { touch-action: none; }
 .stk.stk-move.dragging { cursor: grabbing; }
 /* 貼紙的元件總覽 */
 .stk-ovt { font-size: .85rem; color: var(--dim); margin-top: 2px; }
@@ -1348,3 +1356,8 @@ details.help ol, details.help ul { margin: 8px 0; padding-left: 1.4em; }
 details.help li { margin: 4px 0; }
 details.help code, #abOpts code { word-break: break-all; }
 .num { max-width: 8em; }
+/* 拉桿旁的數字框 */
+.bgnum, .snum, .pnum { width: 4.8em; padding: 1px 4px; font-size: .85rem; text-align: right; font-variant-numeric: tabular-nums; }
+.bgadj label b, .pslider > span b { display: inline-flex; align-items: center; gap: 3px; }
+.bgadj label b { opacity: 1; color: var(--dim); }
+.bgadj label b i, .pslider > span b i { font-style: normal; min-width: 1.2em; }

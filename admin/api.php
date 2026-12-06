@@ -253,6 +253,15 @@ try {
             if (isset($_POST['blur'])) set_setting('char_bgblur_' . $cid, (string)max(0, min(30, (int)$_POST['blur'])));   // 背景霧面（模糊 px）
             if (isset($_POST['id'])) { $bid = (int)$_POST['id']; db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, $cid]); }
             json_out(['ok' => true]);
+        case 'bgs_save':      // 背景圖層（可疊很多層）：type = char（角色頁）／site（全站，要帶 mode）／story（故事）；layers＝JSON 陣列，由下到上
+            $bt = (string)($_POST['type'] ?? '');
+            if ($bt === 'char') { $cid = (int)($_POST['char'] ?? 0); $key = 'char_bgs_' . $cid; $kind = 'char'; }
+            elseif ($bt === 'site') { $key = 'site_bgs_' . pers_mode($_POST['mode'] ?? ''); $kind = 'site'; }
+            elseif ($bt === 'story') { $key = 'story_bgs_' . (int)($_POST['story'] ?? 0); $kind = 'story'; }
+            else json_out(['ok' => false, 'msg' => '不支援的類型'], 400);
+            $list = bg_layers_norm_list((string)($_POST['layers'] ?? '[]'), $kind);
+            set_setting($key, json_encode($list));
+            json_out(['ok' => true, 'layers' => $list]);
         case 'portrait':
             set_portrait((int)($_POST['char'] ?? 0), (int)($_POST['id'] ?? 0));
             json_out(['ok' => true]);

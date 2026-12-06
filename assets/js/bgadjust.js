@@ -47,11 +47,16 @@
       bg.style.filter = bl ? 'blur(' + bl + 'px)' : ''; bg.style.transform = bl ? 'scale(' + (1 + bl * 0.006).toFixed(3) + ')' : '';
     }
     function slider(label, key, min, max, unit) {
-      var l = el('label'), t = el('span', '', label), out = el('b', '', Math.round(v[key]) + unit);
-      t.appendChild(out);
+      var l = el('label'), t = el('span', '', label), out = el('b');
+      // 右邊是數字框：可以直接輸入，和拉桿互相同步
+      var num = el('input'); num.type = 'number'; num.className = 'bgnum'; num.min = min; num.max = max; num.step = (key === 'x' || key === 'y') ? '0.1' : '1';
+      var fmt = function (n) { return (key === 'x' || key === 'y') ? String(Math.round(n * 10) / 10) : String(Math.round(n)); };
+      num.value = fmt(v[key]); out.appendChild(num); out.appendChild(el('i', '', unit)); t.appendChild(out);
       var r = el('input'); r.type = 'range'; r.min = min; r.max = max; r.step = 'any'; r.value = v[key];
-      r.oninput = function () { v[key] = +r.value; out.textContent = Math.round(v[key]) + unit; apply(); };
-      sync.push(function () { r.value = v[key]; out.textContent = Math.round(v[key]) + unit; });
+      r.oninput = function () { v[key] = +r.value; num.value = fmt(v[key]); apply(); };
+      num.oninput = function () { var n = parseFloat(num.value); if (isNaN(n)) return; n = Math.max(min, Math.min(max, n)); v[key] = n; r.value = n; apply(); };
+      num.onchange = function () { num.value = fmt(v[key]); };
+      sync.push(function () { r.value = v[key]; num.value = fmt(v[key]); });
       l.appendChild(t); l.appendChild(r); pn.appendChild(l);
     }
     slider('明顯程度（越大越清楚）', 'op', 3, 100, '%');

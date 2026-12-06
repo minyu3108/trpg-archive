@@ -36,7 +36,7 @@ echo $sbg;
   </div>
   <?php if ($s['url'] !== '' || is_admin()): ?><div class="actions cacts">
     <?php if ($s['url'] !== ''): ?><a class="btn primary csheet" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer" title="開啟外部連結（新分頁）" aria-label="開啟外部連結"><?= icon('ext') ?></a><?php endif; ?>
-    <?php if (is_admin()): ?><span class="ibar"><a class="ib" href="<?= h(url('admin/story.php?id=' . $id)) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 17) ?></a><button type="button" class="ib" id="sbgPick" title="<?= $sbg !== '' ? '換故事背景' : '選故事背景' ?>" aria-label="選故事背景">🖼</button><?php if ($sbg !== ''): ?><button type="button" class="ib" id="sbgAdjust" title="調整背景：明顯程度、位置、縮放、霧面" aria-label="調整背景"><?= icon('sliders', 17) ?></button><?php endif; ?></span><?php endif; ?>
+    <?php if (is_admin()): ?><span class="ibar"><a class="ib" href="<?= h(url('admin/story.php?id=' . $id)) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 17) ?></a><button type="button" class="ib" id="sbgPick" title="故事背景（可疊很多層）" aria-label="故事背景">🖼</button></span><?php endif; ?>
   </div><?php endif; ?>
   <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
   <?php if ($bodyHtml !== ''): ?>
@@ -48,77 +48,21 @@ echo $sbg;
 </div>
 <?php if ($colR !== ''): ?><aside class="sside r w<?= $lvR ?>"><?= $colR ?></aside><?php endif; ?>
 </div>
-<?php if (is_admin()): ?>
+<?php if (is_admin()): $sLayers = bg_layers_js(bg_layers_resolve(bg_layers_story_raw($id, story_images_get($id)), 'story')); ?>
 <script>
-// 在故事頁直接選背景：預設列出和這則故事標籤相關的圖片，也可以切到全部圖片
+// 故事背景：可以疊很多層，每層各自調整（面板在 bglayers.js）；從編輯頁的「到故事頁調整」連過來（#bgadj）時自動打開
 (function () {
   var btn = document.getElementById('sbgPick'); if (!btn) return;
-  var K, el, STORY = <?= $id ?>, HAS = <?= $sbg !== '' ? 'true' : 'false' ?>;
-  var CH = <?= json_encode(array_map(function ($c) { return (int)$c['id']; }, $s['chars'])) ?>, SC = <?= json_encode(implode(',', array_map(function ($x) { return $x['name']; }, $s['sc'])), JSON_UNESCAPED_UNICODE) ?>;
-  STORY = <?= $id ?>;
-  var modal = null;
-  function close() { if (modal) { modal.remove(); modal = null; document.body.style.overflow = ''; } }
-  btn.onclick = function () {
-    K = window.AdminKit; if (!K) return; el = K.el;
-    close();
-    modal = el('div', 'qmodal'); var box = el('div', 'qbox');
-    box.appendChild(el('h3', '', HAS ? '換故事背景' : '選故事背景'));
-    var msg = el('div', 'dim', '載入中…'); box.appendChild(msg);
-    var bar = el('div', 'vertabs pk-tabs'), grid = el('div', 'pgrid'), all = false;
-    [['相關圖片', false], ['全部圖片', true]].forEach(function (t, i) {
-      var b = el('button', 'vtab sm' + (i === 0 ? ' on' : ''), t[0]); b.type = 'button';
-      b.onclick = function () { all = t[1]; [].forEach.call(bar.children, function (x) { x.classList.toggle('on', x === b); }); load(); };
-      bar.appendChild(b);
-    });
-    box.appendChild(bar); box.appendChild(grid);
-    function load() {
-      msg.textContent = '載入中…'; grid.innerHTML = '';
-      K.post({ do: 'story_pick', chars: CH.join(','), sc: SC, all: all ? 1 : 0 }).then(function (r) {
-        if (!r.ok) { msg.textContent = r.msg || '讀取失敗'; return; }
-        msg.textContent = r.imgs.length ? '點一張圖就設為背景（共 ' + r.imgs.length + ' 張）。' : (all ? '還沒有任何圖片。' : '這則故事的標籤還沒有圖片，切到「全部圖片」看看。');
-        r.imgs.forEach(function (im) {
-          var b = el('button', 'pcell' + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
-          var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
-          b.appendChild(i); b.appendChild(el('span', '', im.kind)); b.title = im.title;
-          b.onclick = function () {
-            msg.textContent = '處理中…';
-            K.post({ do: 'story_bgset', story: STORY, id: im.id }).then(function (x) {
-              if (x.ok) { location.hash = '#bgadj'; location.reload(); } else msg.textContent = x.msg || '設定失敗';
-            });
-          };
-          grid.appendChild(b);
-        });
-      });
-    }
-    var act = el('div', 'actions');
-    if (HAS) { var rm = el('span', 'dim', '要移除背景請到編輯頁。'); act.appendChild(rm); }
-    var cl = el('button', 'btn ghost sm', '關閉'); cl.type = 'button'; cl.onclick = close; act.appendChild(cl);
-    box.appendChild(act); modal.appendChild(box);
-    modal.addEventListener('mousedown', function (e) { if (e.target === modal) close(); });
-    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
-    document.body.appendChild(modal); document.body.style.overflow = 'hidden';
-    load();
-  };
-})();
-</script>
-<?php endif; ?>
-<?php if (is_admin() && $sbg !== ''): $sa = story_bg_cfg($id); ?>
-<script>
-// 故事背景調整：和角色頁背景同一個面板；從編輯頁的「到故事頁調整」連過來（#bgadj）時自動打開
-(function () {
-  var V = <?= json_encode($sa) ?>, btn = document.getElementById('sbgAdjust');
+  var LAYERS = <?= json_encode($sLayers, JSON_UNESCAPED_SLASHES) ?>, KINDS = <?= json_encode(KINDS, JSON_UNESCAPED_UNICODE) ?>;
   function open() {
-    var bg = document.querySelector('.sbg'); if (!bg || !window.BgAdjust) return;
-    window.BgAdjust({
-      bg: bg, title: '調整故事背景', pm: 2, v: V,
-      defaults: { op: 18, x: 50, y: 50, z: 100, fit: 'cover', bl: 0 }, defaultsTip: '明顯程度 18%、置中、填滿、縮放 100%、不模糊（按儲存才會生效）',
-      save: function (v) {
-        var d = { do: 'story_bg', story: <?= $id ?>, op: Math.round(v.op), x: v.x, y: v.y, z: Math.round(v.z), bl: Math.round(v.bl), fit: v.fit };
-        return window.AdminKit.post(d).then(function (r) { if (r.ok) V = { op: d.op, x: d.x, y: d.y, z: d.z, bl: d.bl, fit: d.fit }; return r; });
-      }
+    if (!window.BgLayers) return;
+    window.BgLayers({
+      title: '故事背景', sel: '.sbg', cls: 'sbg', layers: LAYERS, kinds: KINDS, defaults: { op: 18, fit: 'cover' }, nsfwBlur: true,
+      saved: function (full) { LAYERS = full; },
+      save: function (list) { return window.AdminKit.post({ do: 'bgs_save', type: 'story', story: <?= $id ?>, layers: JSON.stringify(list) }); }
     });
   }
-  if (btn) btn.onclick = open;
+  btn.onclick = open;
   if (location.hash === '#bgadj') setTimeout(open, 300);
 })();
 </script>

@@ -287,7 +287,7 @@ function save_char_stickers($charId, array $list) {
         $img = (int)($s['image_id'] ?? 0);
         $ok->execute([$img]); if (!$ok->fetchColumn()) continue;
         $ins->execute([(int)$charId, $img, max(-50, min(150, round((float)($s['x'] ?? 50), 3))), max(-500, min(100000, (int)($s['y'] ?? 0))),
-            max(20, min(1200, (int)($s['w'] ?? 120))), ((int)($s['rot'] ?? 0) + 540) % 360 - 180, (int)$z, empty($s['movable']) ? 0 : 1]);
+            max(8, min(4000, (int)($s['w'] ?? 120))), ((int)($s['rot'] ?? 0) + 540) % 360 - 180, (int)$z, empty($s['movable']) ? 0 : 1]);
         $n++;
     }
     $pdo->commit();

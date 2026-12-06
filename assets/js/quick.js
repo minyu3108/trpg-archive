@@ -135,6 +135,17 @@
     });
   }
 
+  /* 背景可以疊很多層：右下角的圖層面板（實作在 bglayers.js） */
+  function openBgLayers() {
+    var P = window.CHAR_PORTRAIT;
+    if (!window.BgLayers) return;
+    window.BgLayers({
+      title: '角色頁背景', cid: +P.char, cname: P.name, sel: '.cbg', cls: 'cbg', layers: P.bgLayers || [], kinds: P.kinds, defaults: { op: 20, fit: 'contain' },
+      saved: function (full) { P.bgLayers = full; },
+      save: function (list) { return post({ do: 'bgs_save', type: 'char', char: P.char, layers: JSON.stringify(list) }); }
+    });
+  }
+
   /* 小貼紙：把這位角色的圖片放在頁面任何地方。拖曳移動、右下角的圓點調大小，面板可旋轉、調圖層、刪除；按儲存才寫入 */
   function openStickers() {
     var P = window.CHAR_PORTRAIT, layer = document.getElementById('stkLayer');
@@ -227,9 +238,21 @@
       document.addEventListener('pointerup', upH, { once: true });
     }
     var tip = el('div', 'dim', '拖曳貼紙移動位置；拉右下角圓點可以同時調大小和旋轉（按住 Shift 每次轉 15°）。'); pn.appendChild(tip);
-    var rotL = el('label'), rotT = el('span', '', '旋轉 '), rotV = el('b', '', '0°'), rot = el('input');
+    // 數字框：拉桿旁可以直接輸入數字
+    function numBox(min, max, step, unit) {
+      var b = el('b'), n = el('input'); n.type = 'number'; n.className = 'snum'; n.min = min; n.max = max; n.step = step;
+      b.appendChild(n); b.appendChild(el('i', '', unit)); return { b: b, n: n };
+    }
+    var rotL = el('label'), rotT = el('span', '', '旋轉'), rotNB = numBox(-180, 180, 1, '°'), rot = el('input');
     rot.type = 'range'; rot.min = -180; rot.max = 180; rot.step = 1;
-    rotT.appendChild(rotV); rotL.appendChild(rotT); rotL.appendChild(rot); pn.appendChild(rotL);
+    rotT.appendChild(rotNB.b); rotL.appendChild(rotT); rotL.appendChild(rot); pn.appendChild(rotL);
+    // 縮放：寬度 8–4000px。拉桿用對數刻度（小的時候也能細調），數字框是實際寬度
+    var W_MIN = 8, W_MAX = 4000, szL = el('label'), szT = el('span', '', '縮放（寬度）'), szNB = numBox(W_MIN, W_MAX, 1, 'px'), sz = el('input');
+    sz.type = 'range'; sz.min = 0; sz.max = 1000; sz.step = 1;
+    szT.appendChild(szNB.b); szL.appendChild(szT); szL.appendChild(sz); pn.appendChild(szL);
+    function w2t(w) { return Math.round(1000 * Math.log(Math.max(W_MIN, Math.min(W_MAX, w)) / W_MIN) / Math.log(W_MAX / W_MIN)); }
+    function t2w(t) { return Math.round(W_MIN * Math.pow(W_MAX / W_MIN, t / 1000)); }
+    function w2ui(w) { sz.value = w2t(w); szNB.n.value = w; }
     var fixL = el('label', 'check'), fix = el('input'); fix.type = 'checkbox';
     fixL.appendChild(fix); fixL.appendChild(document.createTextNode(' 固定元件'));
     fixL.title = '勾選：大家看到的位置都固定不動。不勾：訪客可以拖著玩，重新整理就回到儲存時的位置';
@@ -246,11 +269,16 @@
     act.appendChild(save); act.appendChild(cancel); act.appendChild(fold); pn.appendChild(act); pn.appendChild(msg);
     function sync() {
       var on = !!sel;
-      rotL.hidden = tools.hidden = fixL.hidden = !on;
-      if (on) { var r = data(sel).rot; rot.value = r; rotV.textContent = r + '°'; fix.checked = sel.getAttribute('data-mv') !== '1'; }
+      rotL.hidden = szL.hidden = tools.hidden = fixL.hidden = !on;
+      if (on) { var dd = data(sel); rot2ui(dd.rot); w2ui(dd.w); fix.checked = sel.getAttribute('data-mv') !== '1'; }
     }
-    function rot2ui(v) { rot.value = v; rotV.textContent = v + '°'; }
-    rot.oninput = function () { if (!sel) return; var d = data(sel); d.rot = +rot.value; rotV.textContent = d.rot + '°'; put(sel, d); };
+    function rot2ui(v) { rot.value = v; rotNB.n.value = v; }
+    rot.oninput = function () { if (!sel) return; var d = data(sel); d.rot = +rot.value; rotNB.n.value = d.rot; put(sel, d); };
+    rotNB.n.oninput = function () { if (!sel) return; var v = parseFloat(rotNB.n.value); if (isNaN(v)) return; var d = data(sel); d.rot = Math.max(-180, Math.min(180, Math.round(v))); rot.value = d.rot; put(sel, d); };
+    rotNB.n.onchange = function () { if (sel) rotNB.n.value = data(sel).rot; };
+    sz.oninput = function () { if (!sel) return; var d = data(sel); d.w = t2w(+sz.value); szNB.n.value = d.w; put(sel, d); };
+    szNB.n.oninput = function () { if (!sel) return; var v = parseFloat(szNB.n.value); if (isNaN(v)) return; var d = data(sel); d.w = Math.max(W_MIN, Math.min(W_MAX, Math.round(v))); sz.value = w2t(d.w); put(sel, d); };
+    szNB.n.onchange = function () { if (sel) szNB.n.value = data(sel).w; };
     up.onclick = function () { if (sel) { layer.insertBefore(sel, frame); place(); renderList(); } };
     down.onclick = function () { if (sel) { layer.insertBefore(sel, layer.firstChild); place(); renderList(); } };
     del.onclick = function () { if (sel) { sel.remove(); sel = null; place(); sync(); renderList(); } };
@@ -323,11 +351,11 @@
       } else {
         // 圓點離中心的距離決定大小，繞著中心轉的角度決定旋轉；按住 Shift 時每 15° 一格
         var cy = drag.cy - dy, dist = Math.hypot(e.clientX - drag.cx, e.clientY - cy);
-        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * dist / (drag.d0 || 1))));
+        d.w = Math.max(8, Math.min(4000, Math.round(drag.w0 * dist / (drag.d0 || 1))));
         var rot = drag.r0 + (Math.atan2(e.clientY - cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
         if (e.shiftKey) rot = Math.round(rot / 15) * 15;
         d.rot = Math.round(((rot % 360) + 540) % 360 - 180);
-        rot2ui(d.rot);
+        rot2ui(d.rot); w2ui(d.w);
       }
       put(sel, d);
     }
@@ -355,7 +383,7 @@
     var pbtn = document.getElementById('pchange'), bbtn = document.getElementById('bgchange'), sbtn = document.getElementById('stkchange');
     if (sbtn) sbtn.onclick = openStickers;
     if (pbtn) pbtn.onclick = function () { openPick(false); };
-    if (bbtn) bbtn.onclick = function () { openPick(true); };
+    if (bbtn) bbtn.onclick = openBgLayers;
     // 這一頁的亮暗：跟隨全站 → 固定淺色 → 固定深色，存在伺服器，訪客看到的也一樣
     var tbtn = document.getElementById('thchange');
     if (tbtn) {

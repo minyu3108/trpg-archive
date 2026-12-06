@@ -175,13 +175,7 @@ function story_render_with_images($s, array $imgs) {
     foreach ($imgs as $k => $im) {
         $nsfw = $im['nsfw'] ? ' nsfw' : '';
         if ($im['pos'] === 'bg') {
-            if ($bg === '') {
-                // 和角色頁背景同一套：明顯程度、位置、縮放、填滿／完整、霧面（在故事頁用調整面板設定，存在 settings 的 story_bg_<id>）
-                $a = story_bg_cfg((int)$s['id']);
-                $c = bg_css($im['file'], $a['fit'], $a['z'], $a['x'], $a['y'], 2);
-                $bg = '<div class="sbg' . $nsfw . ($c['fit'] === 'contain' ? ' contain' : '') . '" data-ar="' . $c['ar'] . '" style="background-image:url(\'' . h(img_url($im, false)) . '\');opacity:' . round($a['op'] / 100, 2)
-                    . ';background-size:' . $c['size'] . ';background-position:' . $c['pos'] . ($nsfw ? '' : bg_blur_css($a['bl'])) . '" aria-hidden="true"></div>';
-            }
+            // 背景改由下面的多層背景處理（這張只是佔一個 [圖N] 的編號）
         } elseif ($im['pos'] === 'inline') {
             $inl[$k + 1] = ['para' => (int)$im['para'], 'html' => '<figure class="sfig c s' . (int)$im['size'] . $nsfw . '"><img src="' . h(img_url($im, (int)$im['size'] < 3)) . '" alt="' . h($im['title']) . '" loading="lazy"></figure>'];
         } else {
@@ -190,6 +184,7 @@ function story_render_with_images($s, array $imgs) {
             $lv[$p] = max($lv[$p], (int)$im['size']);
         }
     }
+    $bg = bg_layers_html(bg_layers_resolve(bg_layers_story_raw((int)$s['id'], $imgs), 'story'), 'sbg', true);
     $html = rich_render((string)$s['body']);
     $used = [];
     $rep = function ($m) use ($inl, &$used) {
