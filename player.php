@@ -14,6 +14,7 @@ header('Cache-Control: no-store');
 <title><?= h(SITE_TITLE) ?></title>
 <?= favicon_tags() ?>
 <script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t)}catch(e){}})();</script>
+<?= pers_script() ?>
 <link rel="stylesheet" href="<?= h(url('assets/css/style.css')) ?>?v=<?= asset_v('assets/css/style.css') ?>">
 </head>
 <body class="shell">

@@ -11,7 +11,7 @@
     'color': /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*(,\s*\d{1,3}\s*){2}(,\s*(0|1|0?\.\d+)\s*)?\)|[a-z]{3,20})$/i,
     'background-color': /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*(,\s*\d{1,3}\s*){2}(,\s*(0|1|0?\.\d+)\s*)?\)|[a-z]{3,20})$/i,
     'text-align': /^(left|right|center|justify)$/i,
-    'font-size': /^((xx?x?-)?(small|large)|medium|\d{1,3}(\.\d+)?(px|em|rem|%))$/i,
+    'font-size': /^((xx?x?-)?(small|large)|medium|\d{1,3}(\.\d+)?(px|pt|em|rem|%))$/i,
     'font-weight': /^(normal|bold|bolder|lighter|[1-9]00)$/i,
     'font-style': /^(normal|italic)$/i,
     'text-decoration': /^(none|(underline|line-through)( (underline|line-through))?)$/i,
@@ -70,6 +70,48 @@
     var doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
     walk(doc, doc.body);
     return doc.body.innerHTML;
+  }
+  /* ---------- 讀檔：把 .html 檔的 <style> 規則搬到各元素上，格式才不會在清理時被丟掉 ----------
+     例如 Google 文件、Word 存成網頁時，粗體、顏色、置中都寫在 <style> 的 class 規則裡 */
+  function inlineCss(doc) {
+    var css = [].map.call(doc.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[a-z-]+[^{;]*;/gi, '').replace(/@[a-z-]+[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/gi, '');
+    var re = /([^{}]+)\{([^{}]*)\}/g, m;
+    while ((m = re.exec(css))) {
+      var decl = m[2].trim(); if (!decl) continue;
+      m[1].split(',').forEach(function (sel) {
+        sel = sel.trim(); if (!sel || /^(html|body|\*)$/i.test(sel)) return;
+        try { [].forEach.call(doc.body.querySelectorAll(sel), function (e) { e.__css = (e.__css || '') + decl + ';'; }); } catch (x) { /* 看不懂的選擇器就跳過 */ }
+      });
+    }
+    [].forEach.call(doc.body.querySelectorAll('*'), function (e) { if (e.__css) e.setAttribute('style', e.__css + (e.getAttribute('style') || '')); });
+  }
+  // 清理後再整理：最常見的字級當作「一般大小」拿掉（不然每段都會被寫死字級）；純黑字、純白底也拿掉（深色模式才看得到字）
+  function tidyImported(root) {
+    var cnt = {}, best = '', n = 0;
+    [].forEach.call(root.querySelectorAll('[style]'), function (e) {
+      var fs = e.style.fontSize; if (fs && e.textContent.trim()) { cnt[fs] = (cnt[fs] || 0) + e.textContent.length; }
+    });
+    for (var k in cnt) if (cnt[k] > n) { n = cnt[k]; best = k; }
+    [].forEach.call(root.querySelectorAll('[style]'), function (e) {
+      if (best && e.style.fontSize === best) e.style.removeProperty('font-size');
+      if (/^(#000(000)?|black|rgb\(0, ?0, ?0\))$/i.test(e.style.color)) e.style.removeProperty('color');
+      if (/^(#fff(fff)?|white|rgb\(255, ?255, ?255\)|transparent|rgba\(0, ?0, ?0, ?0\))$/i.test(e.style.backgroundColor)) e.style.removeProperty('background-color');
+      if (e.style.fontWeight === '400' || e.style.fontWeight === 'normal') e.style.removeProperty('font-weight');
+      if (e.style.fontStyle === 'normal') e.style.removeProperty('font-style');
+      if (e.style.textDecorationLine === 'none' || e.style.textDecoration === 'none') { e.style.removeProperty('text-decoration'); e.style.removeProperty('text-decoration-line'); }
+      if (e.style.textAlign === 'left') e.style.removeProperty('text-align');
+      if (!e.getAttribute('style').trim()) e.removeAttribute('style');
+    });
+    // 沒有任何樣式、只是包著文字的 <span> 拆掉，HTML 比較乾淨
+    [].forEach.call(root.querySelectorAll('span:not([style])'), function (e) { while (e.firstChild) e.parentNode.insertBefore(e.firstChild, e); e.parentNode.removeChild(e); });
+  }
+  function importHtml(t) {
+    var doc = new DOMParser().parseFromString(t, 'text/html');
+    inlineCss(doc);
+    walk(doc, doc.body);
+    tidyImported(doc.body);
+    return doc.body.innerHTML.trim();
   }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function plainToHtml(t) {
@@ -200,20 +242,46 @@
       var fb = el('button', 're-b', '讀取檔案'); fb.type = 'button'; fb.title = '讀取 .html／.txt／.md 檔（純文字會自動分段）';
       var fi = el('input'); fi.type = 'file'; fi.accept = '.html,.htm,.txt,.md,.markdown,text/html,text/plain'; fi.hidden = true;
       fb.addEventListener('click', function () { fi.click(); });
-      fi.addEventListener('change', function () {
-        var f = fi.files && fi.files[0]; if (!f) return;
+      // 讀進 .html／.txt／.md：HTML 會保留格式（連 <style> 裡的規則也會搬過來），純文字自動分段
+      var loadFile = function (f) {
+        if (!f) return;
+        if (!/\.(html?|txt|md|markdown)$/i.test(f.name) && !/^text\//.test(f.type)) { window.alert('只能讀 .html、.txt、.md 檔'); return; }
         var cur = src ? ta.value : area.textContent;
-        if (cur.trim() !== '' && !window.confirm('目前的內容會被這個檔案取代，確定嗎？')) { fi.value = ''; return; }
+        if (cur.trim() !== '' && !window.confirm('目前的內容會被「' + f.name + '」取代，確定嗎？')) return;
         var r = new FileReader();
         r.onload = function () {
-          var t = String(r.result || '').replace(/^﻿/, '');
-          var html = LOOKS_HTML.test(t) ? sanitizeHtml(t) : plainToHtml(t);
+          var t = String(r.result || '').replace(/^\uFEFF/, '');
+          var html = LOOKS_HTML.test(t) ? importHtml(t) : plainToHtml(t);
           if (src) ta.value = html; else area.innerHTML = html;
-          fi.value = '';
         };
         r.readAsText(f, 'UTF-8');
-      });
+      };
+      fi.addEventListener('change', function () { var f = fi.files && fi.files[0]; fi.value = ''; loadFile(f); });
       tail.appendChild(fb); tail.appendChild(fi);
+      // 把檔案拖到這一頁的任何地方也能讀進來
+      var isTextFile = function (e) {
+        var dt = e.dataTransfer; if (!dt || [].indexOf.call(dt.types || [], 'Files') < 0) return false;
+        var it = dt.items && dt.items[0];
+        return !it || it.kind !== 'file' || !it.type || /^text\/(html|plain|markdown|x-markdown)$/.test(it.type);   // 拖曳時看不到檔名，只能看類型
+      };
+      var ov = null;
+      var hideOv = function () { if (ov) { ov.parentNode.removeChild(ov); ov = null; } };
+      if (!window.__richDrop) {
+        window.__richDrop = true;
+        window.addEventListener('dragover', function (e) {
+          if (!isTextFile(e)) return;
+          e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+          if (!ov) { ov = el('div', 'dropall'); ov.appendChild(el('div', '', '放開就把這個檔案讀進全文（.html／.txt／.md）')); document.body.appendChild(ov); }
+        });
+        window.addEventListener('dragleave', function (e) { if (!e.relatedTarget) hideOv(); });
+        window.addEventListener('drop', function (e) {
+          hideOv();
+          if (!isTextFile(e)) return;
+          e.preventDefault();
+          loadFile(e.dataTransfer.files[0]);
+          box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+      }
     }
     bar.appendChild(tail);
 
@@ -224,6 +292,7 @@
       if (t) document.execCommand('insertText', false, t);
     });
     area.addEventListener('drop', function (e) {
+      if (wantFile && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) return;   // 拖檔案進來：交給上面的讀檔處理
       e.preventDefault();
       var t = e.dataTransfer && e.dataTransfer.getData('text/plain');
       if (t) { area.focus(); document.execCommand('insertText', false, t); }

@@ -129,15 +129,6 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
-        case 'site_texture':  // 網站背景紋理
-            $t = (string)($_POST['tex'] ?? '');
-            if (!isset(TEXTURES[$t])) json_out(['ok' => false, 'msg' => '沒有這個樣式']);
-            set_setting('site_texture', $t);
-            json_out(['ok' => true]);
-        case 'text_boost_k':  // 文字加強的強度：gk（光暈 %，0–250）、fb（霧面 px，0–30）；0＝不用
-            if (isset($_POST['gk'])) set_setting('glow_k', (string)max(0, min(250, (int)$_POST['gk'])));
-            if (isset($_POST['fb'])) set_setting('frost_px', (string)max(0, min(30, (int)$_POST['fb'])));
-            json_out(['ok' => true]);
         case 'qs_done':       // 總覽的快速開始：點過的步驟記成做過
             $k = (string)($_POST['k'] ?? '');
             if (in_array($k, ['chars', 'imgs', 'tidy', 'stories'], true)) {
@@ -145,27 +136,46 @@ try {
                 if (!in_array($k, $d, true)) { $d[] = $k; set_setting('qs_done', json_encode($d)); }
             }
             json_out(['ok' => true]);
-        case 'panel_color':   // 介面色：mode = l（淺色模式）／d（深色模式），v = #rrggbb，空字串＝回到原本
-            $c = strtolower(trim((string)($_POST['v'] ?? '')));
-            if ($c !== '' && !preg_match('/^#[0-9a-f]{6}$/', $c)) json_out(['ok' => false, 'msg' => '顏色格式不正確']);
-            set_setting(($_POST['mode'] ?? '') === 'd' ? 'panel_dark' : 'panel_light', $c);
+        // ---------- 個人化：mode = l（淺色模式）／d（深色模式），各自存成「名稱_l」「名稱_d」 ----------
+        case 'site_texture':  // 背景紋理
+            $t = (string)($_POST['tex'] ?? '');
+            if (!isset(TEXTURES[$t])) json_out(['ok' => false, 'msg' => '沒有這個樣式']);
+            set_setting('tex_' . pers_mode($_POST['mode'] ?? ''), $t);
             json_out(['ok' => true]);
-        case 'accent':        // 主題色：#rrggbb，空字串＝回到預設
-            $c = strtolower(trim((string)($_POST['v'] ?? '')));
-            if ($c !== '' && !preg_match('/^#[0-9a-f]{6}$/', $c)) json_out(['ok' => false, 'msg' => '顏色格式不正確']);
-            set_setting('accent', $c);
-            json_out(['ok' => true, 'ink' => $c !== '' ? accent_ink($c) : '', 'inkd' => $c !== '' ? accent_ink($c, 0.22) : '']);
+        case 'text_boost_k':  // 光暈 gk（%，0–250）、霧面 fb（px，0–30）；0＝不用
+            $m = pers_mode($_POST['mode'] ?? '');
+            if (isset($_POST['gk'])) set_setting('glow_k_' . $m, (string)max(0, min(250, (int)$_POST['gk'])));
+            if (isset($_POST['fb'])) set_setting('frost_px_' . $m, (string)max(0, min(30, (int)$_POST['fb'])));
+            json_out(['ok' => true]);
         case 'ui_op':         // 介面不透明度 0–100
-            set_setting('ui_op', (string)max(0, min(100, (int)($_POST['v'] ?? 100))));
+            set_setting('ui_op_' . pers_mode($_POST['mode'] ?? ''), (string)max(0, min(100, (int)($_POST['v'] ?? 100))));
             json_out(['ok' => true]);
-        case 'site_bg':       // 全站背景圖：id（0＝不用）、op（透明度 3–100）、x／y（位置 0–100）、z（縮放 100–400）、order（選擇區的排列，JSON 編號陣列）
-            if (isset($_POST['id'])) set_setting('site_bg_id', (string)max(0, (int)$_POST['id']));
-            if (isset($_POST['op'])) set_setting('site_bg_op', (string)max(3, min(100, (int)$_POST['op'])));
-            foreach (['x', 'y'] as $k) if (isset($_POST[$k])) set_setting('site_bg_' . $k, (string)round(max(0, min(100, (float)$_POST[$k])), 2));
-            if (isset($_POST['z'])) set_setting('site_bg_z', (string)max(10, min(1000, (int)$_POST['z'])));
-            if (isset($_POST['fit'])) set_setting('site_bg_fit', $_POST['fit'] === 'contain' ? 'contain' : 'cover');
+        case 'accent':        // 主題色 #rrggbb；空字串＝回到預設
+        case 'panel_color':   // 介面色／背景色／文字主色／文字次色：what = panel／bg／fg／fg2
+            $c = strtolower(trim((string)($_POST['v'] ?? '')));
+            if ($c !== '' && !hex_ok($c)) json_out(['ok' => false, 'msg' => '顏色格式不正確']);
+            $w = (string)($_POST['what'] ?? '');
+            $key = $do === 'accent' ? 'accent' : (in_array($w, ['bg', 'fg', 'fg2'], true) ? $w : 'panel');
+            set_setting($key . '_' . pers_mode($_POST['mode'] ?? ''), $c);
+            json_out(['ok' => true, 'ink' => $c !== '' ? accent_ink($c) : '']);
+        case 'site_bg':       // 全站背景圖：id（0＝不用）、op（3–100）、x／y（0–100）、z（10–1000）、bl（霧面 0–30）、fit；order＝選擇區的排列（兩個模式共用）
+            $m = pers_mode($_POST['mode'] ?? '');
+            if (isset($_POST['id'])) set_setting('site_bg_id_' . $m, (string)max(0, (int)$_POST['id']));
+            if (isset($_POST['op'])) set_setting('site_bg_op_' . $m, (string)max(3, min(100, (int)$_POST['op'])));
+            foreach (['x', 'y'] as $k) if (isset($_POST[$k])) set_setting('site_bg_' . $k . '_' . $m, (string)round(max(0, min(100, (float)$_POST[$k])), 2));
+            if (isset($_POST['z'])) set_setting('site_bg_z_' . $m, (string)max(10, min(1000, (int)$_POST['z'])));
+            if (isset($_POST['bl'])) set_setting('site_bg_bl_' . $m, (string)max(0, min(30, (int)$_POST['bl'])));
+            if (isset($_POST['fit'])) set_setting('site_bg_fit_' . $m, $_POST['fit'] === 'contain' ? 'contain' : 'cover');
             if (isset($_POST['order'])) { $o = json_decode((string)$_POST['order'], true); if (is_array($o)) set_setting('site_bg_order', json_encode(array_values(array_unique(array_map('intval', $o))))); }
             json_out(['ok' => true]);
+        case 'img_list':      // 總覽的背景圖選擇區、角色頁換背景／貼紙的「共用」頁籤：列出某個類型的圖片（新的在前），沒標角色的排前面
+            $k = (string)($_POST['kind'] ?? ''); if (!isset(KINDS[$k])) json_out(['ok' => false, 'msg' => '沒有這個類型']);
+            $st = db()->prepare("SELECT i.*, (SELECT GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR '、') FROM image_characters ic JOIN characters c ON c.id = ic.character_id WHERE ic.image_id = i.id) AS who,
+                                        (SELECT GROUP_CONCAT(ic.character_id) FROM image_characters ic WHERE ic.image_id = i.id) AS cids
+                                 FROM images i WHERE i.kind = ? ORDER BY (who IS NOT NULL), i.id DESC LIMIT 2000");
+            $st->execute([$k]); $rows = $st->fetchAll();
+            $names = []; foreach (db()->query('SELECT id, name FROM characters') as $c) $names[(int)$c['id']] = $c['name'];
+            json_out(['ok' => true, 'names' => $names, 'imgs' => array_map(function ($r) { return ['id' => (int)$r['id'], 'thumb' => img_url($r), 'full' => img_url($r, false), 'title' => (string)$r['title'], 'who' => $r['who'], 'kind' => KINDS[$r['kind']] ?? '', 'nsfw' => (int)$r['nsfw'], 'cids' => $r['cids'] === null ? [] : array_map('intval', explode(',', $r['cids']))]; }, $rows)]);
         case 'kind_default':  // 後台圖片頁預設要顯示哪些類型（空白＝全部；none＝都不顯示）
             set_setting(($_POST['scope'] ?? '') === 'front' ? 'front_kind_default' : 'admin_kind_default', kind_norm((string)($_POST['kind'] ?? '')));
             json_out(['ok' => true]);
@@ -197,6 +207,12 @@ try {
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
             json_out(['ok' => true, 'n' => count($in)]);
+        case 'autobk_run':    // 自動備份（頁面載入後在背景呼叫）：到期才做
+            session_write_close();
+            require_once __DIR__ . '/../inc/autobk.php';
+            if (!autobk_due()) json_out(['ok' => true, 'skipped' => true]);
+            list($g, $m) = autobk_run();
+            json_out(['ok' => $g, 'msg' => $m]);
         case 'story_pick':    // 故事配圖：與目前標籤相關的圖片（all=1 則列出全部）
             $rows = story_image_candidates($chars, $sc, !empty($_POST['all']));
             json_out(['ok' => true, 'imgs' => array_map(function ($r) { return ['id' => (int)$r['id'], 'thumb' => img_url($r), 'title' => $r['title'], 'kind' => isset(KINDS[$r['kind']]) ? KINDS[$r['kind']] : '', 'nsfw' => (int)$r['nsfw']]; }, $rows)]);
@@ -204,6 +220,27 @@ try {
             $list = json_decode((string)($_POST['data'] ?? '[]'), true);
             if (!is_array($list)) json_out(['ok' => false, 'msg' => '資料格式不對']);
             json_out(['ok' => true, 'n' => save_char_stickers((int)($_POST['char'] ?? 0), $list)]);
+        case 'story_bgset':   // 在故事頁直接換背景：原位取代（內文的 [圖N] 編號不變）；沒有背景時加在最後
+            $sid = (int)($_POST['story'] ?? 0); $iid = (int)($_POST['id'] ?? 0);
+            $ok = db()->prepare('SELECT 1 FROM images WHERE id = ?'); $ok->execute([$iid]);
+            if (!$ok->fetchColumn()) json_out(['ok' => false, 'msg' => '找不到這張圖片']);
+            $rows = db()->prepare("SELECT id FROM story_images WHERE story_id = ? AND pos = 'bg' ORDER BY sort_order, id LIMIT 1"); $rows->execute([$sid]);
+            $cur = $rows->fetchColumn();
+            if ($cur) db()->prepare('UPDATE story_images SET image_id = ? WHERE id = ?')->execute([$iid, (int)$cur]);
+            else {
+                $mx = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 FROM story_images WHERE story_id = ?'); $mx->execute([$sid]);
+                db()->prepare("INSERT INTO story_images (story_id, image_id, pos, para, size, sort_order) VALUES (?, ?, 'bg', 0, 2, ?)")->execute([$sid, $iid, (int)$mx->fetchColumn()]);
+            }
+            json_out(['ok' => true]);
+        case 'story_bg':      // 故事背景的調整值：op、x、y、z、bl、fit
+            $sid = (int)($_POST['story'] ?? 0);
+            set_setting('story_bg_' . $sid, json_encode(['op' => max(3, min(100, (int)($_POST['op'] ?? 18))), 'x' => round(max(0, min(100, (float)($_POST['x'] ?? 50))), 2), 'y' => round(max(0, min(100, (float)($_POST['y'] ?? 50))), 2),
+                'z' => max(10, min(1000, (int)($_POST['z'] ?? 100))), 'bl' => max(0, min(30, (int)($_POST['bl'] ?? 0))), 'fit' => ($_POST['fit'] ?? '') === 'contain' ? 'contain' : 'cover']));
+            json_out(['ok' => true]);
+        case 'char_theme':    // 角色頁自己的亮暗：light／dark／空白（跟隨全站）
+            $v = (string)($_POST['v'] ?? ''); if (!in_array($v, ['light', 'dark'], true)) $v = '';
+            set_setting('char_theme_' . (int)($_POST['char'] ?? 0), $v);
+            json_out(['ok' => true, 'v' => $v]);
         case 'char_bg':       // 角色頁背景圖；id = 0 表示不用背景
             $cid = (int)($_POST['char'] ?? 0);
             if (isset($_POST['fit'])) db()->prepare('UPDATE characters SET bg_fit = ? WHERE id = ?')->execute([$_POST['fit'] === 'contain' ? 'contain' : 'cover', $cid]);
@@ -213,6 +250,7 @@ try {
             }
             if (isset($_POST['pm'])) db()->prepare('UPDATE characters SET bg_pm = ? WHERE id = ?')->execute([max(0, min(2, (int)$_POST['pm'])), $cid]);
             if (isset($_POST['zoom'])) db()->prepare('UPDATE characters SET bg_zoom = ? WHERE id = ?')->execute([max(10, min(1000, (int)$_POST['zoom'])), $cid]);
+            if (isset($_POST['blur'])) set_setting('char_bgblur_' . $cid, (string)max(0, min(30, (int)$_POST['blur'])));   // 背景霧面（模糊 px）
             if (isset($_POST['id'])) { $bid = (int)$_POST['id']; db()->prepare('UPDATE characters SET bg_id = ? WHERE id = ?')->execute([$bid > 0 ? $bid : null, $cid]); }
             json_out(['ok' => true]);
         case 'portrait':

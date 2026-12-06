@@ -66,13 +66,14 @@ foreach ($order as $i => $o) if ((int)$o['id'] === $id) {
     break;
 }
 
-page_head($c['name']);
+$pageTheme = setting('char_theme_' . $id, '');   // 這位角色頁自己的亮暗（空白＝跟隨全站）
+page_head($c['name'], ['theme' => $pageTheme]);
 ?>
 <?php if (!empty($c['bg_file'])):
     // 背景：依圖片長寬比算出大小與位置（和全站背景、bgadjust.js 同一套算法）
     $bgc = bg_css($c['bg_file'], $c['bg_fit'] ?? '', (int)($c['bg_zoom'] ?? 100), $c['bg_x'] ?? 50, $c['bg_y'] ?? 50, (int)($c['bg_pm'] ?? 0));
     $bgAr = $bgc['ar']; $bgFit = $bgc['fit']; $bgSize = $bgc['size']; $bgPos = $bgc['pos'];
-?><div class="cbg<?= $bgFit === 'contain' ? ' contain' : '' ?>" data-ar="<?= $bgAr ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-size:<?= $bgSize ?>;background-position:<?= $bgPos ?>" aria-hidden="true"></div><?php endif; ?>
+?><div class="cbg<?= $bgFit === 'contain' ? ' contain' : '' ?>" data-ar="<?= $bgAr ?>" style="background-image:url('<?= h(asset($c['bg_file'])) ?>');opacity:<?= round((int)($c['bg_op'] ?? 20) / 100, 2) ?>;background-size:<?= $bgSize ?>;background-position:<?= $bgPos ?><?= bg_blur_css(setting('char_bgblur_' . $id, '0')) ?>" aria-hidden="true"></div><?php endif; ?>
 <div class="crumb crumb-nav"><a href="<?= h(url('')) ?>">‹ 全部角色</a>
 <?php if ($prevC): ?><span class="cn-arrows">
   <a class="cn-prev" id="cnPrev" href="<?= h(url('character.php?id=' . (int)$prevC['id'])) ?>" aria-label="上一位" title="上一位：<?= h($prevC['name']) ?>（鍵盤 ←）"><span class="cn-ar">‹</span></a>
@@ -83,7 +84,7 @@ page_head($c['name']);
     <?php if ($c['p_file']): ?>
       <a href="<?= h(asset($c['p_file'])) ?>" data-lb="<?= h(json_encode(['full' => asset($c['p_file']), 'title' => $c['name'], 'kind' => '立繪', 'source' => '', 'chars' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><img src="<?= h(asset($c['p_file'])) ?>" alt="<?= h($c['name']) ?>"></a>
     <?php else: ?><span class="ph big"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?>
-    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button><button type="button" class="pchange" id="stkchange" title="把圖片當小貼紙放在這一頁任何地方">✦ 貼紙</button></div><?php endif; ?>
+    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button><button type="button" class="pchange" id="stkchange" title="把圖片當小貼紙放在這一頁任何地方">✦ 貼紙</button><button type="button" class="pchange" id="thchange" data-v="<?= h($pageTheme) ?>" title="這一頁的亮暗：跟隨全站／固定淺色／固定深色（各自套用總覽 › 個人化裡那個模式的設定）">◐</button></div><?php endif; ?>
   </div>
   <div class="info">
     <h1><?= h($c['name']) ?></h1>
@@ -181,15 +182,19 @@ page_head($c['name']);
 <?php if (is_admin()):
     $pimgs = [];
     foreach (array_keys(KINDS) as $k) foreach (isset($groups[$k]) ? $groups[$k] : [] as $im) $pimgs[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$k], 'nsfw' => (int)$im['nsfw']];
-    // 沒標角色的「元件」「背景」是大家共用的：每位角色的貼紙、背景選單都看得到；標了角色的只出現在那些角色這裡（已經在 $pimgs 裡）
-    $shared = function ($kind) {
-        $st = db()->prepare('SELECT i.* FROM images i WHERE i.kind = ? AND NOT EXISTS (SELECT 1 FROM image_characters ic WHERE ic.image_id = i.id) ORDER BY i.id DESC LIMIT 300');
-        $st->execute([$kind]); $out = [];
-        foreach ($st as $im) $out[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$kind], 'nsfw' => (int)$im['nsfw']];
-        return $out;
+    // 沒標角色的圖片是大家共用的：每位角色的背景、貼紙選單「共用」頁籤都看得到（背景選單「背景」排前面，貼紙選單「元件」排前面，其他類型接在後面）
+    // 標了角色的只出現在那些角色這裡（已經在 $pimgs 裡）
+    $sharedAll = [];
+    foreach (db()->query('SELECT i.* FROM images i WHERE NOT EXISTS (SELECT 1 FROM image_characters ic WHERE ic.image_id = i.id) ORDER BY i.id DESC LIMIT 800') as $im)
+        $sharedAll[] = ['id' => (int)$im['id'], 'thumb' => img_url($im), 'full' => img_url($im, false), 'title' => $im['title'], 'kind' => KINDS[$im['kind']] ?? '', 'k' => $im['kind'], 'nsfw' => (int)$im['nsfw']];
+    $shared = function ($first) use ($sharedAll) {
+        $rank = array_flip(array_keys(KINDS)); $rank[$first] = -1;
+        $out = $sharedAll;
+        usort($out, function ($a, $b) use ($rank) { return [$rank[$a['k']] ?? 99, -$a['id']] <=> [$rank[$b['k']] ?? 99, -$b['id']]; });
+        return array_map(function ($x) { unset($x['k']); return $x; }, $out);
     };
     $els = $shared('element'); $bgs = $shared('bg');
-    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'imgs' => $pimgs, 'els' => $els, 'bgs' => $bgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+    echo '<script>window.CHAR_PORTRAIT=' . json_encode(['char' => $id, 'name' => $c['name'], 'current' => (int)$c['portrait_id'], 'bg' => (int)($c['bg_id'] ?? 0), 'bgfit' => (($c['bg_fit'] ?? '') === 'contain' ? 'contain' : 'cover'), 'bgop' => (int)($c['bg_op'] ?? 20), 'bgx' => (float)($c['bg_x'] ?? 50), 'bgy' => (float)($c['bg_y'] ?? 50), 'bgz' => (int)($c['bg_zoom'] ?? 100), 'bgpm' => (int)($c['bg_pm'] ?? 0), 'bgbl' => (int)setting('char_bgblur_' . $id, '0'), 'imgs' => $pimgs, 'els' => $els, 'bgs' => $bgs], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 endif; ?>
 <?php if ($coChars): ?>
 <details class="relbox">
@@ -200,6 +205,19 @@ endif; ?>
 <?php endif; ?>
 <?php if ($prevC): ?>
 <script>
+// 上一位／下一位：優先照首頁「現在看到的順序」（排序、搜尋、PL 篩選都算），沒有記錄或這位不在裡面就用預設順序
+(function () {
+  var list = []; try { list = JSON.parse(localStorage.getItem('wallOrder') || '[]') || []; } catch (e) {}
+  var me = <?= (int)$id ?>, i = -1;
+  for (var k = 0; k < list.length; k++) if (list[k].id === me) { i = k; break; }
+  var p = document.getElementById('cnPrev'), n = document.getElementById('cnNext');
+  if (i < 0 || list.length < 2 || !p || !n) return;
+  var a = list[(i - 1 + list.length) % list.length], b = list[(i + 1) % list.length];
+  function set(el, c, w) { el.href = 'character.php?id=' + c.id; el.title = w + (c.name ? '：' + c.name : '') + '（鍵盤 ' + (w === '上一位' ? '←' : '→') + '）'; }
+  var base = p.getAttribute('href').replace(/character\.php.*$/, '');
+  set(p, a, '上一位'); set(n, b, '下一位');
+  p.href = base + 'character.php?id=' + a.id; n.href = base + 'character.php?id=' + b.id;
+})();
 // 鍵盤左右鍵換角色（在輸入框、或大圖開著的時候不動作）
 document.addEventListener('keydown', function (e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

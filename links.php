@@ -122,7 +122,7 @@ page_head('常用網站', ['active' => 'links']);
   <p class="empty">還沒有任何網站。<?= $admin ? '用上方「新增網站」加入，或直接把網址拖進這一頁。' : '請先<a href="' . h(url('login.php')) . '">登入後台</a>新增。' ?></p>
 <?php else: ?><div class="lk-all"><?php foreach ($groups as $cat => $list): ?>
   <section class="lk-grp" data-cat="<?= h($list[0]['category']) ?>">
-  <h2 class="lk-h"><?php if ($admin): ?><span class="lk-grip" draggable="true" title="拖曳調整分類順序">⠿</span><?php endif; ?><?= h($cat) ?> <small><?= count($list) ?></small></h2>
+  <h2 class="lk-h" title="點一下收起／展開"><span class="lk-car" aria-hidden="true">▾</span><?php if ($admin): ?><span class="lk-grip" draggable="true" title="拖曳調整分類順序">⠿</span><?php endif; ?><?= h($cat) ?> <small><?= count($list) ?></small></h2>
   <div class="linkgrid">
     <?php foreach ($list as $r): ?>
     <div class="linkcard"<?= $admin ? ' data-lid="' . (int)$r['id'] . '"' : '' ?><?= $bulk ? ' data-bid="' . (int)$r['id'] . '"' : '' ?>>

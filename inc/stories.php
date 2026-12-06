@@ -112,6 +112,12 @@ function story_date($s) {
 
 const STORY_IMG_POS = ['bg' => '整頁背景', 'top' => '上方', 'right' => '右側', 'inline' => '插在文字中'];
 
+/** 故事背景的調整值（沒設定過：明顯程度 18%、置中、填滿、不模糊） */
+function story_bg_cfg($sid) {
+    $a = json_decode(setting('story_bg_' . (int)$sid, ''), true); if (!is_array($a)) $a = [];
+    return ['op' => max(3, min(100, (int)($a['op'] ?? 18))), 'x' => max(0, min(100, (float)($a['x'] ?? 50))), 'y' => max(0, min(100, (float)($a['y'] ?? 50))),
+            'z' => max(10, min(1000, (int)($a['z'] ?? 100))), 'bl' => max(0, min(30, (int)($a['bl'] ?? 0))), 'fit' => ($a['fit'] ?? '') === 'contain' ? 'contain' : 'cover'];
+}
 /** 故事的配圖（依順序）；每列：id、image_id、pos、para、size，加上圖片的 file／thumb／title／nsfw */
 function story_images_get($sid) {
     $st = db()->prepare('SELECT si.id, si.image_id, si.pos, si.para, si.size, i.file, i.thumb, i.title, i.nsfw
@@ -169,7 +175,13 @@ function story_render_with_images($s, array $imgs) {
     foreach ($imgs as $k => $im) {
         $nsfw = $im['nsfw'] ? ' nsfw' : '';
         if ($im['pos'] === 'bg') {
-            if ($bg === '') $bg = '<div class="sbg' . $nsfw . '" style="background-image:url(\'' . h(img_url($im, false)) . '\')" aria-hidden="true"></div>';
+            if ($bg === '') {
+                // 和角色頁背景同一套：明顯程度、位置、縮放、填滿／完整、霧面（在故事頁用調整面板設定，存在 settings 的 story_bg_<id>）
+                $a = story_bg_cfg((int)$s['id']);
+                $c = bg_css($im['file'], $a['fit'], $a['z'], $a['x'], $a['y'], 2);
+                $bg = '<div class="sbg' . $nsfw . ($c['fit'] === 'contain' ? ' contain' : '') . '" data-ar="' . $c['ar'] . '" style="background-image:url(\'' . h(img_url($im, false)) . '\');opacity:' . round($a['op'] / 100, 2)
+                    . ';background-size:' . $c['size'] . ';background-position:' . $c['pos'] . ($nsfw ? '' : bg_blur_css($a['bl'])) . '" aria-hidden="true"></div>';
+            }
         } elseif ($im['pos'] === 'inline') {
             $inl[$k + 1] = ['para' => (int)$im['para'], 'html' => '<figure class="sfig c s' . (int)$im['size'] . $nsfw . '"><img src="' . h(img_url($im, (int)$im['size'] < 3)) . '" alt="' . h($im['title']) . '" loading="lazy"></figure>'];
         } else {

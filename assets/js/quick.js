@@ -27,7 +27,7 @@
     return l;
   }
 
-  /* 挑圖視窗的小頁籤：「這位角色」／「共用」。shared 為 null（例如換立繪）就不顯示頁籤。fill(list) 負責把格子畫進 grid */
+  /* 挑圖視窗的小頁籤：「這位角色」／「共用」（沒標角色的圖片）。shared 為 null（例如換立繪）就不顯示頁籤。fill(list) 負責把格子畫進 grid */
   function pickTabs(box, name, mine, shared, fill) {
     if (!shared) { fill(mine); return; }
     var bar = el('div', 'vertabs pk-tabs');
@@ -73,11 +73,11 @@
       });
     }
     var grid = el('div', 'pgrid');
-    // 背景：這位角色的「背景」類型排前面，再來是他的其他圖片；共用的背景（沒標角色的）放在「共用」頁籤
+    // 背景：這位角色的「背景」類型排前面，再來是他的其他圖片；沒標角色的圖片放在「共用」頁籤（一樣「背景」排前面）
     var mine = isBg ? P.imgs.filter(function (im) { return im.kind === '背景'; }).concat(P.imgs.filter(function (im) { return im.kind !== '背景'; })) : P.imgs;
     pickTabs(box, P.name, mine, isBg ? (P.bgs || []) : null, function (list) {
       grid.innerHTML = '';
-      if (!list.length) grid.appendChild(el('div', 'dim pempty', '還沒有沒標角色的「背景」圖片。'));
+      if (!list.length) grid.appendChild(el('div', 'dim pempty', isBg ? '還沒有沒標角色的圖片。' : '這位角色還沒有圖片。'));
       list.forEach(function (im) {
         var b = el('button', 'pcell' + (im.id === cur ? ' cur' : '') + (im.nsfw ? ' nsfw' : '')); b.type = 'button';
         var i = el('img'); i.src = im.thumb; i.alt = im.title; i.loading = 'lazy';
@@ -124,11 +124,11 @@
     if (!bg || !window.BgAdjust) return;
     window.BgAdjust({
       bg: bg, title: '調整背景', pm: P.bgpm,
-      v: { op: P.bgop, x: P.bgx, y: P.bgy, z: P.bgz || 100, fit: P.bgfit },
-      defaults: { op: 20, x: 50, y: 50, z: 100, fit: 'contain' }, defaultsTip: '明顯程度 20%、置中、完整顯示、縮放 100%（按儲存才會生效）',
+      v: { op: P.bgop, x: P.bgx, y: P.bgy, z: P.bgz || 100, fit: P.bgfit, bl: P.bgbl || 0 },
+      defaults: { op: 20, x: 50, y: 50, z: 100, fit: 'contain', bl: 0 }, defaultsTip: '明顯程度 20%、置中、完整顯示、縮放 100%、不模糊（按儲存才會生效）',
       save: function (v, ar) {
-        return post({ do: 'char_bg', char: P.char, op: v.op, x: v.x, y: v.y, zoom: v.z, fit: v.fit, pm: ar ? 2 : 0 }).then(function (r) {
-          if (r.ok) { P.bgop = v.op; P.bgx = v.x; P.bgy = v.y; P.bgz = v.z; P.bgfit = v.fit; P.bgpm = ar ? 2 : 0; }
+        return post({ do: 'char_bg', char: P.char, op: v.op, x: v.x, y: v.y, zoom: v.z, fit: v.fit, pm: ar ? 2 : 0, blur: Math.round(v.bl) }).then(function (r) {
+          if (r.ok) { P.bgop = v.op; P.bgx = v.x; P.bgy = v.y; P.bgz = v.z; P.bgfit = v.fit; P.bgpm = ar ? 2 : 0; P.bgbl = Math.round(v.bl); }
           return r;
         });
       }
@@ -261,13 +261,13 @@
       modal = el('div', 'qmodal');
       var box = el('div', 'qbox');
       box.appendChild(el('h3', '', '挑一張圖當貼紙'));
-      // 這位角色的「元件」排前面，再來是他的其他圖片；共用的元件（沒標角色的）放在「共用」頁籤
+      // 這位角色的「元件」排前面，再來是他的其他圖片；沒標角色的圖片放在「共用」頁籤（一樣「元件」排前面）
       var mine = P.imgs.filter(function (im) { return im.kind === '元件'; }).concat(P.imgs.filter(function (im) { return im.kind !== '元件'; }));
-      box.appendChild(el('div', 'dim', (mine.length || (P.els && P.els.length)) ? '去背的 PNG 最適合當貼紙。' : '這位角色還沒有圖片，也還沒有共用的「元件」。'));
+      box.appendChild(el('div', 'dim', (mine.length || (P.els && P.els.length)) ? '去背的 PNG 最適合當貼紙。' : '這位角色還沒有圖片，也還沒有沒標角色的圖片。'));
       var grid = el('div', 'pgrid');
       pickTabs(box, P.name, mine, P.els || [], function (list) {
         grid.innerHTML = '';
-        if (!list.length) grid.appendChild(el('div', 'dim pempty', '還沒有沒標角色的「元件」圖片；把圖片類型改成「元件」、不標角色，就會出現在這裡。'));
+        if (!list.length) grid.appendChild(el('div', 'dim pempty', '還沒有沒標角色的圖片。'));
         list.forEach(cell);
       });
       function cell(im) {
@@ -307,27 +307,31 @@
         pick(t);
         drag = { mode: 'move', x: e.clientX, y: e.clientY, d0: data(t), lw: layer.getBoundingClientRect().width };
       } else return;
+      if (DS) DS.start(e, moveTo);
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp, { once: true });
     }
-    function onMove(e) {
+    // 拖曳時可以捲動頁面（滾輪、拖到畫面上下邊緣自動捲），貼紙跟著游標
+    var DS = window.DragScroll || null;
+    function onMove(e) { if (!drag || !sel) return; if (DS) DS.move(e); moveTo(e); }
+    function moveTo(e) {
       if (!drag || !sel) return;
-      var d = data(sel);
+      var d = data(sel), dy = DS ? DS.dy() : 0;
       if (drag.mode === 'move') {
         d.x = drag.d0.x + (e.clientX - drag.x) / drag.lw * 100;
-        d.y = drag.d0.y + (e.clientY - drag.y);
+        d.y = drag.d0.y + (e.clientY - drag.y) + dy;
       } else {
         // 圓點離中心的距離決定大小，繞著中心轉的角度決定旋轉；按住 Shift 時每 15° 一格
-        var dist = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
+        var cy = drag.cy - dy, dist = Math.hypot(e.clientX - drag.cx, e.clientY - cy);
         d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * dist / (drag.d0 || 1))));
-        var rot = drag.r0 + (Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
+        var rot = drag.r0 + (Math.atan2(e.clientY - cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
         if (e.shiftKey) rot = Math.round(rot / 15) * 15;
         d.rot = Math.round(((rot % 360) + 540) % 360 - 180);
         rot2ui(d.rot);
       }
       put(sel, d);
     }
-    function onUp() { drag = null; document.removeEventListener('pointermove', onMove); }
+    function onUp() { drag = null; if (DS) DS.stop(); document.removeEventListener('pointermove', onMove); }
     layer.addEventListener('pointerdown', onDown);
     function finish() {
       layer.removeEventListener('pointerdown', onDown);
@@ -352,6 +356,24 @@
     if (sbtn) sbtn.onclick = openStickers;
     if (pbtn) pbtn.onclick = function () { openPick(false); };
     if (bbtn) bbtn.onclick = function () { openPick(true); };
+    // 這一頁的亮暗：跟隨全站 → 固定淺色 → 固定深色，存在伺服器，訪客看到的也一樣
+    var tbtn = document.getElementById('thchange');
+    if (tbtn) {
+      var TH = { '': ['◐', '跟隨全站'], light: ['☀', '固定淺色'], dark: ['☾', '固定深色'] };
+      var show = function () { var v = tbtn.getAttribute('data-v') || ''; tbtn.textContent = TH[v][0] + ' ' + TH[v][1]; };
+      show();
+      tbtn.onclick = function () {
+        var v = tbtn.getAttribute('data-v') || '', next = v === '' ? 'light' : v === 'light' ? 'dark' : '';
+        post({ do: 'char_theme', char: window.CHAR_PORTRAIT.char, v: next }).then(function (r) {
+          if (!r.ok) return;
+          tbtn.setAttribute('data-v', next); show();
+          var R = document.documentElement, t = next;
+          if (!t) { try { t = localStorage.getItem('theme'); } catch (e) {} if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; R.removeAttribute('data-page-theme'); }
+          else R.setAttribute('data-page-theme', t);
+          R.setAttribute('data-theme', t);
+        });
+      };
+    }
   }
 
   /* ---------- 角色快速編輯視窗 ---------- */

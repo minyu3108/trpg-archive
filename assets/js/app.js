@@ -93,6 +93,191 @@
     });
   }
 
+  // 貼紙拖曳時可以捲動頁面：滾輪照常捲動、拖到畫面上下邊緣會自動捲；捲動時貼紙跟著游標（app.js 的訪客拖動和 quick.js 的編輯共用）
+  window.DragScroll = (function () {
+    var last = null, sy0 = 0, raf = 0, cb = null;
+    function loop() {
+      raf = 0; if (!last) return;
+      var m = 60, y = last.clientY, v = 0;
+      if (y < m) v = -Math.ceil((m - y) / 3); else if (y > innerHeight - m) v = Math.ceil((y - innerHeight + m) / 3);
+      if (v) { scrollBy(0, v); raf = requestAnimationFrame(loop); }
+    }
+    addEventListener('scroll', function () { if (last && cb) cb(last); }, { passive: true });
+    function keep(e) { last = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey }; }
+    return {
+      start: function (e, f) { keep(e); sy0 = scrollY; cb = f; },
+      move: function (e) { if (!last) return; keep(e); if (!raf) raf = requestAnimationFrame(loop); },
+      dy: function () { return scrollY - sy0; },
+      stop: function () { last = null; cb = null; if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    };
+  })();
+
+  // 光暈自動強弱：背景和字的對比越高，光暈越弱。看目前顯示的背景圖（角色頁背景或全站背景），
+  // 取「最接近字色」那一端的亮度（淺色字看最亮的 10%，深色字看最暗的 10%）和背景色混合，算出對比，再換成 0.3–1 的倍率
+  (function () {
+    var R = document.documentElement, cache = {};
+    function lin(c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    function lum(rgb) { return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]); }
+    function rgbOf(str) {   // 支援 rgb(...) 和 color(srgb 0.1 0.2 0.3)
+      var n = (String(str).match(/[\d.]+/g) || ['0', '0', '0']).slice(0, 3).map(Number);
+      return /^color\(/.test(str) ? n.map(function (v) { return v * 255; }) : n;
+    }
+    function layer() {
+      var c = document.querySelector('.cbg, .sbg'); if (c) return c;
+      var s = document.querySelector('.sitebg.sb-' + (R.getAttribute('data-theme') === 'dark' ? 'd' : 'l'));
+      return s && getComputedStyle(s).display !== 'none' ? s : null;
+    }
+    function sample(url, cb) {
+      if (url in cache) return cb(cache[url]);
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var w = 96, h = Math.max(1, Math.round(96 * im.naturalHeight / im.naturalWidth)), cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          var x = cv.getContext('2d'); x.drawImage(im, 0, 0, w, h);
+          var d = x.getImageData(0, 0, w, h).data, L = [];
+          for (var i = 0; i < d.length; i += 4) L.push(lum([d[i], d[i + 1], d[i + 2]]));
+          L.sort(function (a, b) { return a - b; });
+          cache[url] = { lo: L[Math.floor(L.length * 0.1)], hi: L[Math.floor(L.length * 0.9)], w: w, h: h, d: d, nw: im.naturalWidth, nh: im.naturalHeight };
+        } catch (e) { cache[url] = null; }   // 外部網站的圖讀不到像素：照預設強度
+        cb(cache[url]);
+      };
+      im.onerror = function () { cache[url] = null; cb(null); };
+      im.src = url;
+    }
+    function cr(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
+    // 光暈顏色：從「字後面的顏色」出發，保留它的色相，只把明暗往字的反方向推，推到和字的對比夠（NEED）為止
+    function hsl(c) {
+      var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+      if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+      return [h, s, l];
+    }
+    function rgbH(h, s, l) {
+      var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2, k = Math.floor(h / 60) % 6;
+      var t = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][k];
+      return [(t[0] + m) * 255, (t[1] + m) * 255, (t[2] + m) * 255];
+    }
+    var NEED = 7;   // 光暈和字至少要有的對比（4.5 太接近背景，光暈看不太出來）
+    function glowFor(back, text) {
+      var tl0 = lum(text);
+      if (cr(lum(back), tl0) >= NEED) return back;
+      var q = hsl(back), dark = tl0 > 0.18, lo = dark ? 0 : q[2], hi = dark ? q[2] : 1, s = Math.min(q[1], 0.65);
+      var end = rgbH(q[0], s, dark ? 0 : 1);
+      if (cr(lum(end), tl0) < NEED) return end;
+      for (var i = 0; i < 14; i++) {   // 找最接近原本明暗、但對比剛好夠的那一點
+        var mid = (lo + hi) / 2, ok = cr(lum(rgbH(q[0], s, mid)), tl0) >= NEED;
+        if (dark) { if (ok) lo = mid; else hi = mid; } else { if (ok) hi = mid; else lo = mid; }
+      }
+      return rgbH(q[0], s, dark ? lo : hi);
+    }
+    function css(c) { return 'rgb(' + c.map(function (v) { return Math.round(Math.max(0, Math.min(255, v))); }).join(',') + ')'; }
+    // 算 CSS 長度（可能含 calc／max／%／vw）：放在寬（或高）為 base 的容器裡量出來
+    var probe = null;
+    function lenOf(expr, base, vert) {
+      if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none'; probe.appendChild(document.createElement('i')); document.body.appendChild(probe); }
+      var k = probe.firstChild; probe.style.width = (vert ? 0 : base) + 'px'; probe.style.height = (vert ? base : 0) + 'px';
+      k.style.cssText = 'position:absolute;left:0;top:0;' + (vert ? 'top:' : 'left:') + expr;
+      var v = vert ? k.offsetTop : k.offsetLeft; return v;
+    }
+    function split(str) { var out = [], d = 0, cur = ''; for (var i = 0; i < str.length; i++) { var ch = str[i]; if (ch === '(') d++; if (ch === ')') d--; if (ch === ' ' && !d) { if (cur) out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; }
+    // 背景圖實際畫在畫面上的位置和大小（背景層固定在整個畫面，所以只要算一次，視窗大小變了再算）
+    function geom(Lr, st) {
+      var W0 = innerWidth, H0 = innerHeight, cs = getComputedStyle(Lr), ar = st.nw / st.nh, sz = split(cs.backgroundSize), w, h;
+      if (sz[0] === 'cover' || sz[0] === 'contain') { var f = (sz[0] === 'cover' ? Math.max : Math.min)(W0 / st.nw, H0 / st.nh); w = st.nw * f; h = st.nh * f; }
+      else if (sz[0] !== 'auto') { w = lenOf(sz[0], W0, false); h = (sz[1] && sz[1] !== 'auto') ? lenOf(sz[1], H0, true) : w / ar; }
+      else if (sz[1] && sz[1] !== 'auto') { h = lenOf(sz[1], H0, true); w = h * ar; }
+      else { w = st.nw; h = st.nh; }
+      function pos(expr, area, vert) { var v0 = lenOf(expr, 0, vert), v1 = lenOf(expr, 1000, vert); return (v1 - v0) / 1000 * area + v0; }
+      return { x: pos(cs.backgroundPositionX, W0 - w, false), y: pos(cs.backgroundPositionY, H0 - h, true), w: w, h: h,
+               rep: cs.backgroundRepeat.indexOf('no-repeat') < 0, op: +cs.opacity || 0 };
+    }
+    // 畫面上某一點後面的顏色＝底色和背景圖（照透明度）混起來
+    function backAt(px, py, G, st, base) {
+      var u = (px - G.x) / G.w, v = (py - G.y) / G.h;
+      if (G.rep) { u -= Math.floor(u); v -= Math.floor(v); } else if (u < 0 || u >= 1 || v < 0 || v >= 1) return base;
+      var i = (Math.min(st.h - 1, Math.floor(v * st.h)) * st.w + Math.min(st.w - 1, Math.floor(u * st.w))) * 4, d = st.d;
+      return [base[0] * (1 - G.op) + d[i] * G.op, base[1] * (1 - G.op) + d[i + 1] * G.op, base[2] * (1 - G.op) + d[i + 2] * G.op];
+    }
+    var LOC = null;   // 有背景圖時：{ st, G, base, els }，捲動時重算畫面上看得到的字
+    function local() {
+      if (!LOC) return;
+      var H0 = innerHeight, o = LOC;
+      o.els.forEach(function (x) {
+        var r = x.e.getBoundingClientRect(); if (r.bottom < 0 || r.top > H0 || !r.width) return;
+        var cy = r.top + r.height / 2, sum = [0, 0, 0];
+        [0.15, 0.5, 0.85].forEach(function (f) { var c = backAt(r.left + r.width * f, cy, o.G, o.st, o.base); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; });
+        var g = css(glowFor([sum[0] / 3, sum[1] / 3, sum[2] / 3], x.c));
+        if (g !== x.g) { x.g = g; x.e.style.setProperty('--glow-c', g); }
+      });
+    }
+    var ticking = false;
+    function onScroll() { if (!LOC || ticking) return; ticking = true; requestAnimationFrame(function () { ticking = false; local(); }); }
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', function () { if (LOC) { LOC.G = geom(LOC.L, LOC.st); onScroll(); } });
+    function update() {
+      var bs = getComputedStyle(document.body), tl = lum(rgbOf(bs.color)), bl = lum(rgbOf(bs.backgroundColor)), L = layer();
+      // 卡片裡的光暈：卡片底色和字的反差夠就用卡片底色，不夠就改用白或黑
+      var opp = tl > 0.18 ? '#000' : '#fff';
+      var pl = lum(rgbOf(getComputedStyle(R).getPropertyValue('--panel-solid').trim() ? (function () { var t = document.createElement('i'); t.style.color = 'var(--panel-solid)'; document.body.appendChild(t); var c = getComputedStyle(t).color; t.remove(); return c; })() : 'rgb(0,0,0)'));
+      document.body.style.setProperty('--glow-p', cr(tl, pl) >= 4.5 ? 'var(--panel-solid)' : opp);
+      var bgc = rgbOf(bs.backgroundColor), txt = [];
+      // 先清掉上一次各別設定的光暈色
+      [].forEach.call(document.querySelectorAll('[data-glc]'), function (e) { e.style.removeProperty('--glow-c'); e.style.removeProperty('--glow-p'); e.removeAttribute('data-glc'); });
+      document.body.style.setProperty('--glow-c', css(glowFor(bgc, rgbOf(bs.color))));
+      // 有顏色的字（例如綠色的主題色連結、故事裡上色的字）：光暈減弱，避免把字的顏色蓋掉、看起來髒
+      var tc = rgbOf(bs.color);
+      [].forEach.call(document.querySelectorAll('[data-gkc]'), function (e) { e.style.removeProperty('--gk-c'); e.removeAttribute('data-gkc'); });
+      [].forEach.call(document.querySelectorAll('main *'), function (e) {
+        var own = false;
+        for (var n = e.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.nodeValue.trim()) { own = true; break; }
+        if (!own) return;
+        var c = rgbOf(getComputedStyle(e).color);
+        txt.push({ e: e, c: c, g: '' });
+        // 故事裡自己上色的字（例如深紅、深藍）：卡片裡的光暈也要挑反差夠的顏色
+        if (e.style.color) { var cl = lum(c); if (cr(cl, pl) < 4.5) { e.style.setProperty('--glow-p', cl > 0.18 ? '#000' : '#fff'); e.setAttribute('data-glc', ''); } }
+        var mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]);
+        var diff = Math.abs(c[0] - tc[0]) + Math.abs(c[1] - tc[1]) + Math.abs(c[2] - tc[2]);
+        if (diff > 40 && mx > 0 && (mx - mn) / mx > 0.25) { e.style.setProperty('--gk-c', '0.35'); e.setAttribute('data-gkc', ''); }
+      });
+      function done(st) {
+        // 有背景圖：每段字各自看它後面那一塊的顏色來挑光暈色；沒有背景圖：每段字對底色挑（有上色的字才需要另外設）
+        LOC = null;
+        if (st && st.d) {
+          txt.forEach(function (x) { x.e.setAttribute('data-glc', ''); });
+          LOC = { L: L, st: st, G: geom(L, st), base: bgc, els: txt }; local();
+        } else {
+          txt.forEach(function (x) { if (!x.e.style.color) return; x.e.style.setProperty('--glow-c', css(glowFor(bgc, x.c))); x.e.setAttribute('data-glc', ''); });
+        }
+        var near = bl;
+        if (st) { var op = +getComputedStyle(L).opacity || 0, p = tl > bl ? st.hi : st.lo; near = bl * (1 - op) + p * op; }
+        var a = Math.max(tl, near), b = Math.min(tl, near), cr = (a + 0.05) / (b + 0.05);
+        var f = cr >= 10 ? 0.3 : cr <= 3 ? 1 : 1 - (cr - 3) / 7 * 0.7;
+        document.body.style.setProperty('--gk-auto', f.toFixed(2));
+      }
+      var m = L && getComputedStyle(L).backgroundImage.match(/url\(["']?(.*?)["']?\)/);
+      if (!m) return done(null);
+      sample(m[1], done);
+    }
+    window.updateGlowAuto = update;
+    update();
+    // 切換深淺色、後台預覽個人化（改 <html> 的 style）時重新算
+    new MutationObserver(function () { requestAnimationFrame(update); }).observe(R, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+  })();
+
+  // 常用網站：點分類標題收起／展開，收起了哪些分類記在瀏覽器裡
+  (function () {
+    var grps = document.querySelectorAll('.lk-grp'); if (!grps.length) return;
+    var KEY = 'lkFoldCats', shut = [];
+    try { shut = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { shut = []; }
+    [].forEach.call(grps, function (g) { if (shut.indexOf(g.getAttribute('data-cat')) > -1) g.classList.add('folded'); });
+    document.addEventListener('click', function (e) {
+      var h = e.target.closest && e.target.closest('.lk-h'); if (!h || e.target.closest('.lk-grip')) return;
+      var g = h.closest('.lk-grp'), cat = g.getAttribute('data-cat'), f = g.classList.toggle('folded');
+      shut = shut.filter(function (x) { return x !== cat; }); if (f) shut.push(cat);
+      try { localStorage.setItem(KEY, JSON.stringify(shut)); } catch (e2) {}
+    });
+  })();
+
   // 角色頁、劇本頁的連結太多時：按「還有 N 個」展開，再按一次收起
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.lk-tog');
@@ -161,6 +346,38 @@
     if (!cmps.hasOwnProperty(sv)) sv = '';
     if (sv) applySort(sv, false);
     sortSel.addEventListener('change', function () { applySort(sortSel.value, true); });
+  }
+
+  // 記住首頁「現在看到的順序」（含排序、搜尋、PL 篩選），角色頁的上一位／下一位就照這個順序走
+  if (grid) {
+    var saveOrder = function () {
+      var list = [].slice.call(grid.children).filter(function (el) { return !el.hidden && el.getAttribute('data-id'); }).map(function (el) {
+        var nm = el.querySelector('.meta strong');
+        return { id: parseInt(el.getAttribute('data-id'), 10), name: nm ? nm.textContent.trim() : '' };
+      });
+      try { localStorage.setItem('wallOrder', JSON.stringify(list)); } catch (e) { /* 忽略 */ }
+    };
+    grid.addEventListener('click', saveOrder, true);
+    grid.addEventListener('auxclick', saveOrder, true);
+    window.addEventListener('pagehide', saveOrder);
+  }
+
+
+  // 從前台點進編輯頁（故事／影片／BGM／角色完整編輯）：幫連結加上 back，存檔後回到原本這一頁，而不是固定回後台
+  if (location.pathname.indexOf('/admin/') < 0) {
+    var patchBack = function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href*="admin/"]') : null;
+      if (!a || a.getAttribute('data-nb')) return;
+      var h = a.getAttribute('href') || '';
+      if (!/admin\/(story|video|bgm_edit|character)\.php/.test(h) || /[?&]back=/.test(h)) return;
+      var f = location.pathname.split('/').pop() || 'index.php';
+      var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(noshell|back)=/.test(x); }).join('&');
+      var b = f + (q ? '?' + q : '');
+      if (!/^[a-z_]+\.php(\?[A-Za-z0-9_=&%.-]*)?$/.test(b)) return;
+      a.setAttribute('href', h + (h.indexOf('?') < 0 ? '?' : '&') + 'back=' + encodeURIComponent(b));
+    };
+    ['pointerdown', 'focusin', 'touchstart', 'contextmenu'].forEach(function (t) { document.addEventListener(t, patchBack, true); });
+    document.addEventListener('click', patchBack, true);
   }
 
   // 圖片篩選的「複數角色」：可以選好幾位角色，預設找「同時出現在同一張圖」的圖片，也可以改成「任一位出現」
@@ -375,22 +592,25 @@
         drag = { mode: 'move', x: e.clientX, y: e.clientY, d0: st(t), lw: layer.getBoundingClientRect().width };
         t.classList.add('dragging');
       } else { cur = null; place(); return; }   // 點到別的地方：收起選取框
+      DragScroll.start(e, moveTo);
     });
-    document.addEventListener('pointermove', function (e) {
+    function moveTo(e) {
       if (!drag || !cur) return;
-      var d = st(cur);
+      var d = st(cur), dy = DragScroll.dy();
       if (drag.mode === 'move') {
         d.x = drag.d0.x + (e.clientX - drag.x) / drag.lw * 100;
-        d.y = drag.d0.y + (e.clientY - drag.y);
+        d.y = drag.d0.y + (e.clientY - drag.y) + dy;
       } else {
-        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) / drag.d0)));
-        var rot = drag.r0 + (Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
+        var cy = drag.cy - dy;
+        d.w = Math.max(20, Math.min(1200, Math.round(drag.w0 * Math.hypot(e.clientX - drag.cx, e.clientY - cy) / drag.d0)));
+        var rot = drag.r0 + (Math.atan2(e.clientY - cy, e.clientX - drag.cx) - drag.a0) * 180 / Math.PI;
         if (e.shiftKey) rot = Math.round(rot / 15) * 15;
         d.rot = Math.round(((rot % 360) + 540) % 360 - 180);
       }
       apply(cur, d);
-    });
-    function end() { if (cur) cur.classList.remove('dragging'); drag = null; }
+    }
+    document.addEventListener('pointermove', function (e) { if (!drag || !cur) return; DragScroll.move(e); moveTo(e); });
+    function end() { if (cur) cur.classList.remove('dragging'); drag = null; DragScroll.stop(); }
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   })();
 
@@ -451,6 +671,8 @@
     var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     var next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
+    // 這一頁有自己記住的亮暗（角色頁）：只暫時切換這次看的畫面，不改全站設定
+    if (document.documentElement.hasAttribute('data-page-theme')) return;
     try { localStorage.setItem('theme', next); } catch (e) {}
   });
 

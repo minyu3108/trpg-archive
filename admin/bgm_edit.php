@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare('DELETE FROM bgms WHERE id = ?')->execute([$id]);
         cleanup_scenarios();
         flash('已刪除 BGM');
-        redirect(url('bgm.php'));
+        redirect($back !== '' ? url($back) : url('bgm.php'));
     } else {
         $f = ['title' => (string)($_POST['title'] ?? ''), 'url' => (string)($_POST['url'] ?? ''), 'note' => (string)($_POST['note'] ?? ''),
               'sort_order' => (int)($_POST['sort_order'] ?? 0),
@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_head($v ? '編輯 BGM' : '新增 BGM', ['admin' => true, 'active' => 'bgm']);
 ?>
-<p class="crumb"><a href="<?= h(url('bgm.php')) ?>">‹ BGM 列表</a></p>
+<p class="crumb"><a href="<?= h(url($back !== '' ? $back : 'bgm.php')) ?>"><?= $back !== '' ? '‹ 返回' : '‹ BGM 列表' ?></a></p>
 <h1><?= $v ? '編輯 BGM' : '新增 BGM' ?></h1>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 <form method="post" class="form wide">

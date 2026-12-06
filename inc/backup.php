@@ -10,7 +10,7 @@ function backup_tables() {
             'bgms', 'bgm_characters', 'bgm_scenarios', 'story_images', 'character_stickers', 'link_characters', 'link_scenarios'];
 }
 function backup_upload_ok($name) {
-    return preg_match('#^uploads/[A-Za-z0-9_./-]+$#', $name) && strpos($name, '..') === false
+    return preg_match('#^uploads/([A-Za-z0-9_.\- ]+/)*[^/\\\\:*?"<>|\x00-\x1f]+$#u', $name) && strpos($name, '..') === false
         && in_array(strtolower(pathinfo($name, PATHINFO_EXTENSION)), BACKUP_EXTS, true);
 }
 /** uploads/ 底下所有圖片檔（相對路徑） */
@@ -50,15 +50,19 @@ function backup_make_zip(PDO $pdo, $zipPath, $root) {
         $dump['tables'][$t] = $rows; $counts[$t] = count($rows);
     }
     $files = backup_upload_files($root);
-    foreach ($files as $rel) $zip->addFile($root . '/' . $rel, $rel);
-    $dump['files'] = count($files);
+    $added = 0; $failed = [];
+    foreach ($files as $rel) {
+        try { $zip->addFile($root . '/' . $rel, $rel); $added++; } catch (Exception $e) { $failed[] = $rel; }   // 單一檔案讀不到就跳過，記在 README
+    }
+    $dump['files'] = $added;
     $zip->addFromString('backup.json', json_encode($dump, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_PARTIAL_OUTPUT_ON_ERROR));
     $zip->addFromString('README.txt', "\xEF\xBB\xBF" . "角色資料庫完整備份 " . date('Y-m-d H:i') . "\r\n\r\n"
         . "backup.json：所有資料表（角色、圖片、故事、影片、BGM、標籤等；不含後台密碼）。\r\n"
         . "uploads/：圖片與縮圖，原樣備份。\r\n\r\n"
-        . "還原方法：後台 → 匯出／回檔 → 匯入（回檔），選這個 .zip。\r\n");
+        . "還原方法：後台 → 匯出／回檔 → 匯入（回檔），選這個 .zip。\r\n"
+        . ($failed ? "\r\n以下 " . count($failed) . " 個圖片檔讀不到，沒有放進備份：\r\n" . implode("\r\n", array_slice($failed, 0, 200)) . "\r\n" : ''));
     $zip->close();
-    return ['tables' => $counts, 'files' => count($files)];
+    return ['tables' => $counts, 'files' => $added, 'failed' => count($failed)];
 }
 
 /** 開啟並檢查備份 zip。回傳 [摘要陣列|null, 錯誤訊息|null, ZipArchive|null] */

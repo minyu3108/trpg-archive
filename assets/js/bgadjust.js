@@ -1,5 +1,5 @@
 /* 背景調整面板：右下角的小面板，邊拖邊看效果，按儲存才寫入。
-   角色頁背景（quick.js）和後台總覽的全站背景共用。用法：BgAdjust({ bg: 背景元素, v: {op,x,y,z,fit}, pm, title, defaults, defaultsTip, save: function (v, ar) { return Promise<{ok,msg}>; } }) */
+   角色頁背景（quick.js）和後台總覽的全站背景共用。用法：BgAdjust({ bg: 背景元素, v: {op,x,y,z,fit,bl}, pm, title, defaults, defaultsTip, save: function (v, ar) { return Promise<{ok,msg}>; } }) */
 (function () {
   'use strict';
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -9,7 +9,7 @@
     var orig = bg.getAttribute('style'), origCls = bg.className;
     var ar = parseFloat(bg.getAttribute('data-ar')) || 0;   // 圖片寬÷高
     var K = 1.6;   // 完整顯示時，位置每 1 格移動畫面的 1.6%
-    var v = { op: +cfg.v.op, x: +cfg.v.x, y: +cfg.v.y, z: +cfg.v.z || 100, fit: cfg.v.fit === 'contain' ? 'contain' : 'cover' }, pm = +cfg.pm || 0;
+    var v = { op: +cfg.v.op, x: +cfg.v.x, y: +cfg.v.y, z: +cfg.v.z || 100, fit: cfg.v.fit === 'contain' ? 'contain' : 'cover', bl: +cfg.v.bl || 0 }, pm = +cfg.pm || 0;
     var pn = el('div', 'bgadj'), sync = [];
     // 背景實際畫出來的寬高（和 character.php 的 background-size 同一套算法）
     function drawn(fit, z) {
@@ -42,6 +42,9 @@
       } else bg.style.backgroundPosition = v.x + '% ' + v.y + '%';
       bg.style.backgroundSize = ar ? (v.fit === 'cover' ? 'max' : 'min') + '(calc(100% * ' + z + '), calc(100vh * ' + (z * ar).toFixed(4) + ')) auto' : v.fit;
       bg.classList.toggle('contain', v.fit === 'contain');
+      // 霧面：模糊後邊緣會變淡，稍微放大蓋過去（和 boot.php 的 bg_blur_css 同一個算法）
+      var bl = Math.round(v.bl);
+      bg.style.filter = bl ? 'blur(' + bl + 'px)' : ''; bg.style.transform = bl ? 'scale(' + (1 + bl * 0.006).toFixed(3) + ')' : '';
     }
     function slider(label, key, min, max, unit) {
       var l = el('label'), t = el('span', '', label), out = el('b', '', Math.round(v[key]) + unit);
@@ -55,6 +58,7 @@
     slider('水平位置（左 ↔ 右）', 'x', 0, 100, '%');
     slider('垂直位置（上 ↔ 下）', 'y', 0, 100, '%');
     slider('縮放', 'z', 10, 1000, '%');
+    slider('霧面（模糊）', 'bl', 0, 30, 'px');
     pn.appendChild(el('div', 'dim', '也可以直接在畫面上拖曳背景，用滾輪縮放'));
     var fr = el('div', 'fitrow');
     [['cover', '填滿'], ['contain', '完整顯示']].forEach(function (o) {
@@ -79,7 +83,7 @@
     var reset = el('button', 'btn ghost sm', '回到預設'); reset.type = 'button';
     var D = cfg.defaults || { op: 20, x: 50, y: 50, z: 100, fit: 'contain' };
     reset.title = cfg.defaultsTip || '回到預設值（按儲存才會生效）';
-    reset.onclick = function () { v.op = D.op; v.x = D.x; v.y = D.y; v.z = D.z; v.fit = D.fit; sync.forEach(function (f) { f(); }); apply(); };
+    reset.onclick = function () { v.op = D.op; v.x = D.x; v.y = D.y; v.z = D.z; v.fit = D.fit; v.bl = D.bl || 0; sync.forEach(function (f) { f(); }); apply(); };
     act.appendChild(save); act.appendChild(reset); act.appendChild(cancel); act.appendChild(fold);
     pn.appendChild(act); pn.appendChild(msg);
 

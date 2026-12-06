@@ -15,6 +15,8 @@ $v = $c ?: ['name' => '', 'name_sub' => '', 'sheet_url' => '', 'note' => '', 'so
 $v['pl'] = '';
 if ($c) { $one = [$c]; attach_players($one); $v['pl'] = pl_first($one[0]['pl']); }
 $err = '';
+$back = back_param();   // 從前台點進來時，存檔後回到原本那一頁
+$self = url('admin/character.php?id=' . $id . ($back !== '' ? '&back=' . rawurlencode($back) : ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_ok()) {
@@ -24,12 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'clear_portrait' && $c) {
             db()->prepare('UPDATE characters SET portrait_id = NULL WHERE id = ?')->execute([$id]);
             flash('已取消立繪（圖片仍在圖庫）');
-            redirect(url('admin/character.php?id=' . $id));
+            redirect($self);
         }
         if ($a === 'set_portrait' && $c) {
             set_portrait($id, (int)($_POST['image_id'] ?? 0));
             flash('已設定立繪');
-            redirect(url('admin/character.php?id=' . $id));
+            redirect($self);
         }
         if ($a === 'save') {
             $v['name'] = trim((string)($_POST['name'] ?? ''));
@@ -55,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (isset($_POST['lk_present'])) save_char_links($id, (array)($_POST['lk_id'] ?? []), (array)($_POST['lk_title'] ?? []), (array)($_POST['lk_url'] ?? []));
                 if ($perr) flash($msg . '，但立繪沒有設定成功：' . $perr, 'err');
                 else flash($msg);
-                redirect(url('admin/character.php?id=' . $id));
+                redirect($back !== '' ? url($back) : url('admin/character.php?id=' . $id));
             }
         }
     }
@@ -75,7 +77,7 @@ $players = all_players();
 
 page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'active' => 'chars']);
 ?>
-<p class="crumb"><a href="<?= h(url('admin/characters.php')) ?>">‹ 角色列表</a><?php if ($c): ?>　<a href="<?= h(url('character.php?id=' . $id)) ?>">前台頁面 ↗</a><?php endif; ?></p>
+<p class="crumb"><?php if ($back !== ''): ?><a href="<?= h(url($back)) ?>">‹ 返回</a>　<a href="<?= h(url('admin/characters.php')) ?>">角色列表</a><?php else: ?><a href="<?= h(url('admin/characters.php')) ?>">‹ 角色列表</a><?php endif; ?><?php if ($c): ?>　<a href="<?= h(url('character.php?id=' . $id)) ?>">前台頁面 ↗</a><?php endif; ?></p>
 <h1><?= $c ? '編輯角色' : '新增角色' ?></h1>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 

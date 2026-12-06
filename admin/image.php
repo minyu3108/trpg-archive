@@ -65,7 +65,7 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
       <label>關聯劇本／活動（多個用頓號分隔）<input name="sc" value="<?= h(implode('、', sc_names($im['sc']))) ?>" list="scList" maxlength="200" autocomplete="off" placeholder="例如：雨夜之後"></label>
       <label>作者（選填，多位用「、」分隔）<input name="author" value="<?= h($im['author']) ?>" list="aList" maxlength="255" autocomplete="off" placeholder="例如：小明、小華"></label>
       <?php $srcLabel = ['exif' => 'EXIF 拍攝日', 'url' => '網址裡的時間', 'name' => '檔名裡的日期', 'file' => '上傳時檔案的修改日', 'manual' => '手動填寫']; ?>
-      <label>日期（時間軸用）<input type="date" name="taken" value="<?= h($im['taken_at'] ? substr($im['taken_at'], 0, 10) : '') ?>">
+      <label>日期（時間軸用）<input type="date" name="taken" min="1000-01-01" max="9999-12-31" value="<?= h($im['taken_at'] ? substr($im['taken_at'], 0, 10) : '') ?>">
         <span class="dim"><?= $im['taken_at'] ? '來源：' . h(isset($srcLabel[$im['taken_src']]) ? $srcLabel[$im['taken_src']] : '自動') : '沒有找到日期，時間軸會用上傳日（' . h(substr($im['created_at'], 0, 10)) . '）當估計' ?></span></label>
       <label>版本（立繪差分用，選填，例如 制服、便服；@1、@2 這種＝沒有名稱的版本，畫面上不顯示文字）<input name="variant" maxlength="60" value="<?= h($im['variant'] ?? '') ?>"></label>
       <label class="check"><input type="checkbox" name="nsfw" value="1" <?= $im['nsfw'] ? 'checked' : '' ?>> NSFW（縮圖會模糊顯示）</label>

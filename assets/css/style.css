@@ -1132,20 +1132,20 @@ body.stk-editing .stk { touch-action: none; }
 .acfront .ic { display: block; }
 
 /* 網站背景紋理（後台總覽可以切換）。.texsw 是選項上的小預覽，和頁面用同一套畫法 */
-body[data-tex], .texsw { background-attachment: fixed; }
-body:has(.cbg)[data-tex] { background-image: none; }
-body[data-tex="paper"], .texsw[data-tex="paper"] { --tex-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-image: var(--tex-noise), radial-gradient(120% 90% at 50% 0%, transparent 55%, color-mix(in srgb, #8a6f3c 10%, transparent)); }
-:root[data-theme="dark"] body[data-tex="paper"], :root[data-theme="dark"] .texsw[data-tex="paper"] { --tex-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-image: var(--tex-noise), radial-gradient(120% 90% at 50% 0%, transparent 55%, rgba(0, 0, 0, .35)); }
-body[data-tex="dots"], .texsw[data-tex="dots"] { background-image: radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.6px); background-size: 22px 22px; }
-body[data-tex="grid"], .texsw[data-tex="grid"] {
+html[data-tex] body, .texsw { background-attachment: fixed; }
+html[data-tex] body:has(.cbg) { background-image: none; }
+html[data-tex="paper"] body, .texsw[data-tex="paper"] { --tex-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-image: var(--tex-noise), radial-gradient(120% 90% at 50% 0%, transparent 55%, color-mix(in srgb, #8a6f3c 10%, transparent)); }
+:root[data-theme="dark"][data-tex="paper"] body, :root[data-theme="dark"] .texsw[data-tex="paper"] { --tex-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-image: var(--tex-noise), radial-gradient(120% 90% at 50% 0%, transparent 55%, rgba(0, 0, 0, .35)); }
+html[data-tex="dots"] body, .texsw[data-tex="dots"] { background-image: radial-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.6px); background-size: 22px 22px; }
+html[data-tex="grid"] body, .texsw[data-tex="grid"] {
   --g1: color-mix(in srgb, var(--ink) 5%, transparent); --g2: color-mix(in srgb, var(--ink) 9%, transparent);
   background-image: linear-gradient(var(--g2) 1px, transparent 1px), linear-gradient(90deg, var(--g2) 1px, transparent 1px), linear-gradient(var(--g1) 1px, transparent 1px), linear-gradient(90deg, var(--g1) 1px, transparent 1px);
   background-size: 140px 140px, 140px 140px, 28px 28px, 28px 28px; }
-body[data-tex="glow"], .texsw[data-tex="glow"] {
+html[data-tex="glow"] body, .texsw[data-tex="glow"] {
   background-image: radial-gradient(60vw 55vh at 0% 0%, color-mix(in srgb, var(--accent) var(--glow-a, 20%), transparent), transparent 70%),
     radial-gradient(55vw 50vh at 100% 100%, color-mix(in srgb, #9b7bd1 16%, transparent), transparent 70%),
     radial-gradient(40vw 35vh at 85% 10%, color-mix(in srgb, #d9a35b 10%, transparent), transparent 70%); }
-body[data-tex="stars"], .texsw[data-tex="stars"] {
+html[data-tex="stars"] body, .texsw[data-tex="stars"] {
   --s1: color-mix(in srgb, var(--ink) 70%, transparent); --s2: color-mix(in srgb, var(--ink) 40%, transparent);
   background-image: radial-gradient(2px 2px at 22px 34px, var(--s1) 40%, transparent 100%),
     radial-gradient(1.5px 1.5px at 140px 80px, var(--s2) 40%, transparent 100%),
@@ -1234,13 +1234,16 @@ input[type=range] { padding: 0; margin: 4px 0; border: 0; background: transparen
 .sbg-adjbar b { font-weight: 400; color: var(--dim); width: 3.2em; }
 .sitebg.contain { background-repeat: no-repeat; }
 /* 文字加強（總覽 › 個人化 › 文字）：只在有背景圖或紋理時才需要 */
+/* --gk-auto：背景和字的對比越高，光暈自動越弱（app.js 依背景圖的亮度算出來，0.3–1） */
 /* 強度：--gk（光暈倍率）、--fb（霧面模糊 px），在總覽 › 個人化調整 */
-html:is([data-tb="glow"], [data-tb="frost"]) main { text-shadow: 0 0 calc(1px * var(--gk, 1)) var(--bg), 0 0 calc(2px * var(--gk, 1)) var(--bg), 0 0 calc(4px * var(--gk, 1)) var(--bg), 0 0 calc(7px * var(--gk, 1)) var(--bg), 0 0 calc(11px * var(--gk, 1)) color-mix(in srgb, var(--bg) 60%, transparent); }
+/* 每個元素都各自算一次光暈（不是從 main 繼承算好的結果），自己上色的字才能用自己的光暈色（--glow-c） */
+/* --gk-c：有顏色的字（主題色連結、自己上色的字）光暈減弱，app.js 設定 */
+html:is([data-tb="glow"], [data-tb="frost"]) main, html:is([data-tb="glow"], [data-tb="frost"]) main * { text-shadow: 0 0 calc(1px * var(--gk, 1) * var(--gk-auto, 1) * var(--gk-c, 1)) var(--glow-c, var(--bg)), 0 0 calc(2px * var(--gk, 1) * var(--gk-auto, 1) * var(--gk-c, 1)) var(--glow-c, var(--bg)), 0 0 calc(4px * var(--gk, 1) * var(--gk-auto, 1) * var(--gk-c, 1)) var(--glow-c, var(--bg)), 0 0 calc(7px * var(--gk, 1) * var(--gk-auto, 1) * var(--gk-c, 1)) var(--glow-c, var(--bg)), 0 0 calc(11px * var(--gk, 1) * var(--gk-auto, 1) * var(--gk-c, 1)) color-mix(in srgb, var(--glow-c, var(--bg)) 60%, transparent); }
 /* 卡片、表格裡：改用很窄的描邊。寬的光暈會被卡片或「…」截斷的文字裁掉，看起來就像一個框 */
-html:is([data-tb="glow"], [data-tb="frost"]) main :is(.card, .note, .panel, .stats div, .tbl, table, .story, .vcard, .linkcard, .tl-item, .bgm-row, .accard, .simrow, .rg-side, .bulkbar, .batchbar, .pers-box) { text-shadow: 0 0 calc(1px * min(var(--gk, 1), 1.5)) var(--panel-solid), 0 0 calc(2px * min(var(--gk, 1), 1.5)) var(--panel-solid), 0 0 calc(3px * min(var(--gk, 1), 1.5)) var(--panel-solid); }
+html:is([data-tb="glow"], [data-tb="frost"]) main :is(.card, .note, .panel, .stats div, .tbl, table, .story, .vcard, .linkcard, .tl-item, .bgm-row, .accard, .simrow, .rg-side, .bulkbar, .batchbar, .pers-box), html:is([data-tb="glow"], [data-tb="frost"]) main :is(.card, .note, .panel, .stats div, .tbl, table, .story, .vcard, .linkcard, .tl-item, .bgm-row, .accard, .simrow, .rg-side, .bulkbar, .batchbar, .pers-box) * { text-shadow: 0 0 calc(1px * min(var(--gk, 1), 1.5) * max(var(--gk-auto, 1), .5)) var(--glow-p, var(--panel-solid)), 0 0 calc(2px * min(var(--gk, 1), 1.5) * max(var(--gk-auto, 1), .5)) var(--glow-p, var(--panel-solid)), 0 0 calc(3px * min(var(--gk, 1), 1.5) * max(var(--gk-auto, 1), .5)) var(--glow-p, var(--panel-solid)); }
 /* 圖片格、不透明的選單和視窗：完全不用 */
-html:is([data-tb="glow"], [data-tb="frost"]) main :is(.tile, .cell, .qbox, .dropmenu .menu, .fsug, .kindbox, .lc-pop) { text-shadow: none; }
-html:is([data-tb="glow"], [data-tb="frost"]) main :is(.btn, .chip, .vtab, .pl, .sc-tag, .tag, .nsfw-badge, input, select, textarea, .viewsw, .ibar, code, .lk-chip) { text-shadow: none; }
+html:is([data-tb="glow"], [data-tb="frost"]) main :is(.tile, .cell, .qbox, .dropmenu .menu, .fsug, .kindbox, .lc-pop), html:is([data-tb="glow"], [data-tb="frost"]) main :is(.tile, .cell, .qbox, .dropmenu .menu, .fsug, .kindbox, .lc-pop) * { text-shadow: none; }
+html:is([data-tb="glow"], [data-tb="frost"]) main :is(.btn, .chip, .vtab, .pl, .sc-tag, .tag, .nsfw-badge, input, select, textarea, .viewsw, .ibar, code, .lk-chip), html:is([data-tb="glow"], [data-tb="frost"]) main :is(.btn, .chip, .vtab, .pl, .sc-tag, .tag, .nsfw-badge, input, select, textarea, .viewsw, .ibar, code, .lk-chip) * { text-shadow: none; }
 /* 霧面用 ::before 做，不直接加在卡片上：卡片本身加 backdrop-filter 會讓裡面的固定定位視窗（例如常用網站的編輯視窗）跑位 */
 html:is([data-tb="blur"], [data-tb="frost"]) :is(.card, .note, .panel, .stats div, .story, .vcard, .linkcard, .tl-item, .bgm-row, .accard, .simrow, .rg-side) { position: relative; }
 html:is([data-tb="blur"], [data-tb="frost"]) :is(.card, .note, .panel, .stats div, .story, .vcard, .linkcard, .tl-item, .bgm-row, .accard, .simrow, .rg-side)::before {
@@ -1281,13 +1284,67 @@ main :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), select,
 .accsw.accown input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; padding: 0; border: 0; }
 .accsw.on { box-shadow: 0 0 0 2px var(--ink); }
 .accdemo { display: flex; align-items: center; gap: 10px; font-size: .85rem; }
-/* 自訂主題色：深色模式會自動調亮一點；標籤、拖放提示的底色跟著主題色 */
-:root[data-accent] { --accent: var(--accent-user); --accent-ink: var(--accent-ink-l); --tagbg: color-mix(in srgb, var(--accent) 16%, var(--bg)); --tagink: color-mix(in srgb, var(--accent) 80%, var(--ink)); --dropover: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
-:root[data-accent][data-theme="dark"] { --accent: color-mix(in srgb, var(--accent-user) 78%, #fff); --accent-ink: var(--accent-ink-d); }
+/* 自訂主題色（淺色、深色模式各自設定）；標籤、拖放提示的底色跟著主題色 */
+:root[data-accent] { --accent: var(--accent-user); --accent-ink: var(--accent-ink-user); --tagbg: color-mix(in srgb, var(--accent) 16%, var(--bg)); --tagink: color-mix(in srgb, var(--accent) 80%, var(--ink)); --dropover: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 /* 拉桿、勾選框也用主題色 */
 :root { accent-color: var(--accent); }
 .accpick { align-items: center; }
 /* 自訂介面色（卡片、按鈕的底色）：淺色、深色模式各自一個；輸入框和次要底色跟著推算 */
-:root[data-panel-l]:not([data-theme="dark"]) { --panel-solid: var(--panel-user-l); --field-solid: color-mix(in srgb, var(--panel-user-l) 45%, #fff); --bg2: color-mix(in srgb, var(--panel-user-l) 92%, #000); }
-:root[data-panel-d][data-theme="dark"] { --panel-solid: var(--panel-user-d); --field-solid: color-mix(in srgb, var(--panel-user-d) 92%, #fff); --bg2: color-mix(in srgb, var(--panel-user-d) 90%, #fff); }
+:root[data-panel]:not([data-theme="dark"]) { --panel-solid: var(--panel-user); --field-solid: color-mix(in srgb, var(--panel-user) 45%, #fff); --bg2: color-mix(in srgb, var(--panel-user) 92%, #000); }
+:root[data-panel][data-theme="dark"] { --panel-solid: var(--panel-user); --field-solid: color-mix(in srgb, var(--panel-user) 92%, #fff); --bg2: color-mix(in srgb, var(--panel-user) 90%, #fff); }
 .pg-theme .pname { margin-top: 2px; }
+/* 自訂背景色（頁面最底層）：淺色、深色模式各自一個 */
+:root[data-bg] { --bg: var(--bg-user); }
+/* 自訂文字主色（一般的字）、次色（日期、數量、說明這類比較淡的字） */
+:root[data-fg] { --ink: var(--fg-user); --text2: color-mix(in srgb, var(--fg-user) 70%, var(--dim)); }
+:root[data-fg2] { --dim: var(--fg2-user); --muted: var(--fg2-user); --ph: color-mix(in srgb, var(--fg2-user) 75%, var(--bg)); --text2: color-mix(in srgb, var(--ink) 55%, var(--fg2-user)); }
+/* 個人化排列：背景 → 介面 → 顏色（顏色選項多，排成好幾欄） */
+.pers-box > .pgroup { grid-column: 1 / -1; }
+.pg-theme .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; }
+.pg-theme .mitem { display: flex; flex-direction: column; gap: 4px; }
+.pg-theme .mitem .pname { margin-top: 0; }
+/* 全站背景圖：淺色、深色模式各一層，只顯示目前模式那層 */
+:root[data-theme="dark"] .sitebg.sb-l, :root:not([data-theme="dark"]) .sitebg.sb-d { display: none; }
+.pers-mode { margin: 0 0 8px; font-size: .85rem; }
+.pers-mode b { color: var(--accent); }
+.pers-box .pers-mode { grid-column: 1 / -1; margin: 0; }
+/* 富文字編輯欄：固定高度，內容在框裡面捲動（工具列一直看得到）；右下角可以拖曳調整高度 */
+.rich .re-area, .rich textarea.mono { height: 80vh; max-height: none; overflow-y: auto; resize: vertical; overscroll-behavior: contain; }
+/* 常用網站：點分類標題收起／展開 */
+.lk-h { cursor: pointer; user-select: none; }
+.lk-h .lk-car { display: inline-block; width: 1em; color: var(--dim); font-weight: 400; transition: transform .15s; }
+.lk-grp.folded .lk-car { transform: rotate(-90deg); }
+.lk-grp.folded > .linkgrid { display: none; }
+.lk-h:hover .lk-car { color: var(--accent); }
+
+.sbg-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.sbg-kinds .chip.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); }
+.sbg-other { max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+/* 調色區的預覽：放在最上面，往下捲時黏在畫面上方，開著調色盤也看得到變化 */
+.pg-theme .accdemo { position: sticky; top: 58px; z-index: 3; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.accdemo-card { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); line-height: 1.35; }
+.accdemo-card b { font-size: .88rem; }
+.accdemo-card .dim { font-size: .78rem; }
+/* 瀏覽器調色盤的定位點：固定在「顏色」框右邊、預覽下方（位置由總覽頁的程式算），調色盤就從那裡打開 */
+.ce-input { position: fixed; right: 24px; top: 120px; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.mpick.editing .accsw { box-shadow: 0 0 0 3px var(--accent); }
+.sbg-who { margin: 0 0 6px; }
+.sbg-who select { max-width: 100%; }
+/* 故事有自己的背景時：底下只留背景色，不疊網站背景圖和紋理 */
+body:has(.sbg) .sitebg { display: none; }
+html[data-tex] body:has(.sbg) { background-image: none; }
+.sbg.contain { background-repeat: no-repeat; }
+/* 故事編輯頁：背景那一列 */
+.simbox .lbl + .sim-bg, .simbox .sim-bg { margin: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.sim-bgrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sim-bgimg { width: 96px; height: 60px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.sim-bgimg.none { display: grid; place-items: center; color: var(--dim); background: var(--bg2); font-size: .85rem; }
+.simbox .sim-in { margin-top: 0; }
+/* 自動備份頁 */
+.err-text { color: var(--danger); }
+details.help { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+details.help summary { cursor: pointer; }
+details.help ol, details.help ul { margin: 8px 0; padding-left: 1.4em; }
+details.help li { margin: 4px 0; }
+details.help code, #abOpts code { word-break: break-all; }
+.num { max-width: 8em; }

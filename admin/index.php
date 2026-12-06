@@ -41,7 +41,8 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 </div>
 
 <?php
-  $curTex = site_texture(); $sbg = site_bg(); $uo = ui_opacity();
+  // 兩個模式各自的全站背景圖（給下面的程式用）
+  $sbgs = []; foreach (['l', 'd'] as $mm) { $b = pers_cfg($mm)['sbg']; $sbgs[$mm] = $b ? ['id' => $b['id'], 'thumb' => $b['thumb'], 'op' => $b['op'], 'x' => $b['x'], 'y' => $b['y'], 'z' => $b['z'], 'bl' => $b['bl'], 'fit' => $b['fit']] : null; }
   // 全部「背景」圖片：共用（沒標角色）的排前面，標了角色的接在後面並寫上是誰的
   $bgImgs = db()->query("SELECT i.id, i.file, i.thumb, i.title, (SELECT GROUP_CONCAT(c.name ORDER BY c.name SEPARATOR '、') FROM image_characters ic JOIN characters c ON c.id = ic.character_id WHERE ic.image_id = i.id) AS who
                          FROM images i WHERE i.kind = 'bg' ORDER BY (who IS NOT NULL), i.id DESC LIMIT 80")->fetchAll();
@@ -52,75 +53,89 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 ?>
 <details class="envbox pers" data-remember="pers" open>
 <summary><h2 class="first">個人化</h2></summary>
-<?php list($gkNow, $fbNow) = text_boost_k(); $accNow = site_accent(); ?>
 <div class="pers-box" id="persBox">
+  <p class="pers-mode dim">正在設定：<b id="persModeName"></b>　淺色、深色模式各自一套，按右上角的 ☀ 切換後就能設定另一個模式。</p>
   <section class="pgroup panel pg-bg">
     <div class="pfield"><span class="pname" title="用 CSS 畫的淡淡紋理，不用圖片">紋理</span>
       <div class="texpick" id="texPick" role="radiogroup" aria-label="背景紋理">
-        <?php foreach (TEXTURES as $k => $label): ?><button type="button" role="radio" class="texopt<?= $k === $curTex ? ' on' : '' ?>" data-tex-val="<?= h($k) ?>" aria-checked="<?= $k === $curTex ? 'true' : 'false' ?>" title="<?= h($label) ?>"><span class="texsw" data-tex="<?= h($k) ?>"></span><?= h($label) ?></button><?php endforeach; ?>
+        <?php foreach (TEXTURES as $k => $label): ?><button type="button" role="radio" class="texopt" data-tex-val="<?= h($k) ?>" aria-checked="false" title="<?= h($label) ?>"><span class="texsw" data-tex="<?= h($k) ?>"></span><?= h($label) ?></button><?php endforeach; ?>
       </div>
     </div>
     <div class="pfield"><span class="pname" title="疊在紋理上面，所有頁面共用；角色頁有自己的背景圖時以角色的為主">背景圖</span>
       <div class="pinline">
-        <button type="button" class="sbg-cur" id="sbgCur" title="更換背景圖" aria-expanded="false"><?php if ($sbg): ?><img src="<?= h($sbg['thumb']) ?>" alt=""><?php else: ?><span class="dim">無</span><?php endif; ?></button>
-        <?php if ($sbg): ?><button type="button" class="btn sm" id="sbgAdj" title="調整明顯程度、位置、縮放（和角色頁的背景調整一樣）">調整</button><button type="button" class="btn sm ghost" id="sbgOff" title="不用背景圖">✕</button><?php else: ?><span class="dim">點左邊選一張或上傳</span><?php endif; ?>
+        <button type="button" class="sbg-cur" id="sbgCur" title="更換背景圖" aria-expanded="false"></button>
+        <button type="button" class="btn sm" id="sbgAdj" title="調整明顯程度、位置、縮放（和角色頁的背景調整一樣）">調整</button><button type="button" class="btn sm ghost" id="sbgOff" title="不用背景圖">✕</button><span class="dim" id="sbgNone">點左邊選一張或上傳</span>
       </div>
     </div>
     <div class="sbg-pick" id="sbgPick" hidden>
-      <div class="sbg-mats">
+      <div class="sbg-kinds" role="tablist" aria-label="圖片類型"><?php foreach (array_merge(['bg' => KINDS['bg']], array_diff_key(KINDS, ['bg' => 1])) as $k => $lab): ?><button type="button" role="tab" class="chip sm<?= $k === 'bg' ? ' on' : '' ?>" data-sk="<?= h($k) ?>" aria-selected="<?= $k === 'bg' ? 'true' : 'false' ?>"><?= h($lab) ?></button><?php endforeach; ?></div>
+      <div class="sbg-who" hidden><select id="sbgWho" aria-label="用角色篩選"></select></div>
+      <div class="sbg-mats sbg-other" hidden></div>
+      <div class="sbg-mats sbg-main">
         <span class="sbg-sep">共用</span>
         <label class="sbg-mat sbg-up" title="上傳新的共用背景圖（也可以把圖片拖進這裡）">＋<input type="file" id="sbgFile" accept="image/*" hidden></label>
         <?php $sepDone = false; foreach ($bgImgs as $m): $isShared = $m['who'] === null; ?>
         <?php if (!$isShared && !$sepDone): $sepDone = true; ?><span class="sbg-sep">角色的</span><?php endif; ?>
-        <button type="button" draggable="true" data-grp="<?= $m['_g'] ?>" class="sbg-mat<?= $sbg && $sbg['id'] === (int)$m['id'] ? ' on' : '' ?>" data-sbg="<?= (int)$m['id'] ?>" title="<?= h($m['title'] . ($isShared ? '' : '（' . $m['who'] . '）')) ?>"><img src="<?= h(asset($m['thumb'] ?: $m['file'])) ?>" alt="" loading="lazy"><?php if (!$isShared): ?><i><?= h($m['who']) ?></i><?php endif; ?></button>
+        <button type="button" draggable="true" data-grp="<?= $m['_g'] ?>" class="sbg-mat" data-sbg="<?= (int)$m['id'] ?>" title="<?= h($m['title'] . ($isShared ? '' : '（' . $m['who'] . '）')) ?>"><img src="<?= h(asset($m['thumb'] ?: $m['file'])) ?>" alt="" loading="lazy"><?php if (!$isShared): ?><i><?= h($m['who']) ?></i><?php endif; ?></button>
         <?php endforeach; ?>
       </div>
-      <div class="dim sbg-lab">點一張就套用；拖曳可以排順序。把圖片檔或網頁上的圖片拖到這裡就會新增成共用背景。</div>
+      <div class="dim sbg-lab" data-bg="點一張就套用；拖曳可以排順序。把圖片檔或網頁上的圖片拖到這裡就會新增成共用背景。">點一張就套用；拖曳可以排順序。把圖片檔或網頁上的圖片拖到這裡就會新增成共用背景。</div>
     </div>
-  </section>
-  <section class="pgroup panel pg-theme">
-    <h3>顏色</h3>
-    <span class="pname" title="按鈕、標籤、連結的顏色">主題色</span>
-    <div class="accpick" id="accPick">
-      <label class="accsw accown<?= $accNow !== '' ? ' on' : '' ?>" title="點一下挑顏色"<?= $accNow !== '' ? ' style="background:' . h($accNow) . '"' : '' ?>><input type="color" id="accOwn" value="<?= h($accNow !== '' ? $accNow : '#3b6a5b') ?>"></label>
-      <span class="dim" id="accHex"><?= $accNow !== '' ? h($accNow) : '預設（綠）' ?></span>
-      <button type="button" class="btn sm ghost" id="accReset"<?= $accNow === '' ? ' hidden' : '' ?>>回到預設</button>
-    </div>
-    <span class="pname" title="卡片、按鈕的底色。淺色模式和深色模式各自設定，改的是現在看到的這個模式">介面色<span class="dim" id="panMode"></span></span>
-    <div class="accpick" id="panPick" data-l="<?= h(panel_color('l')) ?>" data-d="<?= h(panel_color('d')) ?>">
-      <label class="accsw accown" id="panSw" title="點一下挑顏色"><input type="color" id="panOwn"></label>
-      <span class="dim" id="panHex"></span>
-      <button type="button" class="btn sm ghost" id="panReset" hidden>回到預設</button>
-    </div>
-    <div class="accdemo"><span class="btn sm primary">按鈕</span><span class="pl">角色標籤</span><a href="javascript:void(0)">連結文字</a></div>
   </section>
   <section class="pgroup panel">
     <h3>介面 <small class="dim">背景比較花、字不好讀時調整</small></h3>
-    <label class="pslider" title="卡片、按鈕底色的不透明度；選單和彈出視窗維持不透明"><span>不透明度<b id="uiOpV"><?= $uo ?>%</b></span><input type="range" id="uiOp" min="0" max="100" value="<?= $uo ?>"></label>
-    <label class="pslider" title="字周圍那圈底色有多寬；拉到最左就是不用"><span>光暈<b id="gkRV"><?= $gkNow ? $gkNow . '%' : '關' ?></b></span><input type="range" id="gkR" min="0" max="250" value="<?= $gkNow ?>"></label>
-    <label class="pslider" title="半透明卡片後面的背景模糊多少；拉到最左就是不用"><span>霧面<b id="fbRV"><?= $fbNow ? $fbNow . 'px' : '關' ?></b></span><input type="range" id="fbR" min="0" max="30" value="<?= $fbNow ?>"></label>
+    <label class="pslider" title="卡片、按鈕底色的不透明度；選單和彈出視窗維持不透明"><span>不透明度<b id="uiV"></b></span><input type="range" id="uiR" data-k="ui" min="0" max="100"></label>
+    <label class="pslider" title="字周圍那圈底色有多寬；拉到最左就是不用"><span>光暈<b id="gkV"></b></span><input type="range" id="gkR" data-k="gk" min="0" max="250"></label>
+    <label class="pslider" title="半透明卡片後面的背景模糊多少；拉到最左就是不用"><span>霧面<b id="fbV"></b></span><input type="range" id="fbR" data-k="fb" min="0" max="30"></label>
+  </section>
+  <section class="pgroup panel pg-theme">
+    <h3>顏色</h3>
+    <div class="accdemo" title="調色時看這裡的變化">
+      <div class="accdemo-card"><b>卡片標題</b><span>一般文字</span><span class="dim">次要文字・3 筆</span></div>
+      <span class="btn sm primary">按鈕</span><span class="pl">角色標籤</span><a href="javascript:void(0)">連結文字</a>
+    </div>
+    <div class="mgrid">
+    <?php foreach (['acc' => ['主題色', '按鈕、標籤、連結的顏色'], 'fg' => ['文字主色', '一般文字的顏色'], 'fg2' => ['文字次色', '日期、數量、說明這類比較淡的字'], 'panel' => ['介面色', '卡片、按鈕的底色'], 'bg' => ['背景色', '頁面最底層的顏色（紋理、背景圖底下）']] as $w => $lab): ?>
+    <div class="mitem"><span class="pname" title="<?= h($lab[1]) ?>"><?= h($lab[0]) ?></span>
+    <div class="accpick mpick" data-what="<?= $w ?>">
+      <button type="button" class="accsw accown" title="點一下挑顏色"></button>
+      <span class="dim mhex"></span>
+      <button type="button" class="btn sm ghost mreset" hidden>回到預設</button>
+    </div></div>
+    <?php endforeach; ?>
+    </div>
+    <input type="color" id="ceInput" class="ce-input" tabindex="-1" aria-hidden="true">
   </section>
   <div class="dim pmsg" id="persMsg"></div>
 </div>
 </details>
 <script>
+// 個人化：淺色、深色模式各自一套。設定放在 window.PERS（<head> 的小程式負責套用），這裡改了就直接預覽，同時存到目前這個模式
 (function () {
-  var box = document.getElementById('persBox'), msg = document.getElementById('persMsg');
+  var box = document.getElementById('persBox'), msg = document.getElementById('persMsg'), root = document.documentElement;
+  var P = window.PERS || { l: {}, d: {} }, SBG = <?= json_encode($sbgs, JSON_UNESCAPED_SLASHES) ?>;
+  var DEF = { acc: { l: '#3b6a5b', d: '#6fb39d' }, fg: { l: '#222623', d: '#e6e4de' }, fg2: { l: '#636862', d: '#9a9e98' }, panel: { l: '#fbfaf7', d: '#1f2224' }, bg: { l: '#f3f1ec', d: '#16181a' } };
+  function M() { return root.getAttribute('data-theme') === 'dark' ? 'd' : 'l'; }
+  function C() { return P[M()]; }
   function post(data) { var fd = new FormData(); for (var k in data) fd.append(k, data[k]); fd.append('csrf', APP.csrf); return fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   function said(r, ok) { msg.textContent = r && r.ok ? ok : ((r && r.msg) || '儲存失敗'); }
-  // 紋理：點了這頁先換，同時儲存
+  function save(data, ok) { data.mode = M(); return post(data).then(function (r) { said(r, ok + '（' + (data.mode === 'd' ? '深色' : '淺色') + '模式）'); return r; }); }
+  function apply() { if (window.applyPers) window.applyPers(); }
+  function ink(hex) { var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 > 0.55 ? '#14201b' : '#fff'; }
+
+  // 紋理
   var tp = document.getElementById('texPick');
   tp.addEventListener('click', function (e) {
     var b = e.target.closest('[data-tex-val]'); if (!b) return;
-    var v = b.getAttribute('data-tex-val');
-    [].forEach.call(tp.children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b ? 'true' : 'false'); });
-    if (v) document.body.setAttribute('data-tex', v); else document.body.removeAttribute('data-tex');
-    post({ do: 'site_texture', tex: v }).then(function (r) { said(r, '已套用「' + b.textContent.trim() + '」紋理。'); });
+    C().tex = b.getAttribute('data-tex-val'); apply(); refresh();
+    save({ do: 'site_texture', tex: C().tex }, '已套用「' + b.textContent.trim() + '」紋理');
   });
-  // 背景圖：點縮圖展開選擇區；選一張、上傳或拖進來就套用
+
+  // 背景圖：點縮圖展開選擇區；選一張、上傳或拖進來就套用到目前這個模式
   var pick = document.getElementById('sbgPick'), cur = document.getElementById('sbgCur');
   cur.onclick = function () { pick.hidden = !pick.hidden; cur.setAttribute('aria-expanded', pick.hidden ? 'false' : 'true'); };
-  function setBg(id) { msg.textContent = '套用中…'; post({ do: 'site_bg', id: id }).then(function (r) { if (r.ok) location.reload(); else said(r); }); }
+  function setBg(id) { msg.textContent = '套用中…'; post({ do: 'site_bg', id: id, mode: M() }).then(function (r) { if (r.ok) location.reload(); else said(r); }); }
+  document.getElementById('sbgOff').onclick = function () { setBg(0); };
   function upload(f) {
     // 有些圖片格式（例如 .jfif、.avif）瀏覽器給不出類型，改看副檔名
     if (!f || !(/^image\//.test(f.type) || /\.(jpe?g|jfif|png|gif|webp|avif|bmp)$/i.test(f.name))) { msg.textContent = '請選擇圖片檔'; return; }
@@ -142,7 +157,6 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
     if (!waiting) return;
     setTimeout(function () { if (!waiting) return; if (fileIn.files && fileIn.files[0]) took(); else { waiting = false; msg.textContent = '沒有收到檔案（如果有選卻沒反應，可以改把圖片拖進這個框）。'; } }, 400);
   });
-  var off = document.getElementById('sbgOff'); if (off) off.onclick = function () { setBg(0); };
   pick.addEventListener('click', function (e) { var b = e.target.closest('[data-sbg]'); if (b) setBg(b.getAttribute('data-sbg')); });
   // 拖進來新增：圖片檔直接上傳；網頁上的圖片（網址）就下載回來。選擇區裡自己拖曳排序時不算
   var sorting = null, upTile = box.querySelector('.sbg-up');
@@ -165,7 +179,51 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
     post({ do: 'add_url', url: u, download: 1, kind: 'bg' }).then(function (r) { if (r.ok && r.id) setBg(r.id); else said(r); }, function () { msg.textContent = '下載失敗'; });
   });
   // 選擇區：拖曳排序（只在同一組裡移動），放開就儲存
-  var mats = pick.querySelector('.sbg-mats');
+  var mats = pick.querySelector('.sbg-main');
+  // 類型頁籤：預設是「背景」（可上傳、排序）；其他類型的圖片也能直接拿來當網站背景，點了才去載入
+  // 其他類型：先選角色（或「沒標角色」），再列出圖片
+  var other = pick.querySelector('.sbg-other'), lab = pick.querySelector('.sbg-lab'), whoBox = pick.querySelector('.sbg-who'), who = document.getElementById('sbgWho'), cache = {}, curK = 'bg', whoSel = {}, NAMES = {};
+  function cell(m) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'sbg-mat'; b.setAttribute('data-sbg', m.id);
+    b.title = (m.title || '') + (m.who ? '（' + m.who + '）' : '');
+    var im = document.createElement('img'); im.src = m.thumb; im.alt = ''; im.loading = 'lazy'; b.appendChild(im);
+    if (m.who) { var i = document.createElement('i'); i.textContent = m.who; b.appendChild(i); }
+    return b;
+  }
+  function msgIn(t) { other.innerHTML = '<span class="sbg-sep">' + t + '</span>'; }
+  function showWho() {   // 依選到的角色列圖片
+    var list = cache[curK] || [], v = who.value;
+    whoSel[curK] = v;
+    if (v === '') { msgIn('先在上面選一位角色（或「沒標角色」）'); return; }
+    var pick2 = list.filter(function (m) { return v === 'all' ? true : v === 'none' ? !m.cids.length : m.cids.indexOf(+v) > -1; });
+    other.innerHTML = '';
+    if (!pick2.length) { msgIn('沒有圖片'); return; }
+    pick2.forEach(function (m) { other.appendChild(cell(m)); });
+    refresh();
+  }
+  function fillWho(list) {
+    // 角色選單：沒標角色、全部，接著是有這個類型圖片的角色（圖片多的在前）
+    var cnt = {}, names = NAMES, none = 0;
+    list.forEach(function (m) { if (!m.cids.length) none++; else m.cids.forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });
+    var ids = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || String(names[a]).localeCompare(String(names[b]), 'zh-Hant'); });
+    who.innerHTML = '<option value="">選擇角色…</option>' + (none ? '<option value="none">沒標角色（' + none + '）</option>' : '') + '<option value="all">全部（' + list.length + '）</option>'
+      + ids.map(function (id) { return '<option value="' + id + '">' + String(names[id] || ('#' + id)).replace(/[<&]/g, '') + '（' + cnt[id] + '）</option>'; }).join('');
+    who.value = whoSel[curK] || '';
+    showWho();
+  }
+  who.addEventListener('change', showWho);
+  pick.querySelector('.sbg-kinds').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-sk]'); if (!t) return;
+    var k = t.getAttribute('data-sk'); curK = k;
+    [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
+    mats.hidden = k !== 'bg'; other.hidden = whoBox.hidden = k === 'bg';
+    lab.textContent = k === 'bg' ? lab.getAttribute('data-bg') : '先選角色再挑圖，點一張就套用成網站背景。圖片本身的類型不會改變。';
+    if (k === 'bg') return;
+    if (cache[k]) { fillWho(cache[k]); return; }
+    who.innerHTML = ''; msgIn('載入中…');
+    post({ do: 'img_list', kind: k }).then(function (r) { if (r.ok) { cache[k] = r.imgs; NAMES = r.names || NAMES; if (curK === k) fillWho(r.imgs); } else msgIn(r.msg || '載入失敗'); },
+                                          function () { msgIn('載入失敗'); });
+  });
   mats.addEventListener('dragstart', function (e) {
     var b = e.target.closest && e.target.closest('[data-sbg]'); if (!b) return;
     sorting = b; e.dataTransfer.effectAllowed = 'move';
@@ -188,67 +246,90 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
     post({ do: 'site_bg', order: JSON.stringify(ids) }).then(function (r) { said(r, '已儲存順序。'); });
   });
   // 調整：開啟和角色頁一樣的背景調整面板
-  var adj = document.getElementById('sbgAdj');
-  if (adj) adj.onclick = function () {
+  document.getElementById('sbgAdj').onclick = function () {
+    var m = M(), b = SBG[m]; if (!b) return;
     window.BgAdjust({
-      bg: document.querySelector('.sitebg'), title: '調整網站背景', pm: 2,
-      v: <?= json_encode($sbg ? ['op' => $sbg['op'], 'x' => $sbg['x'], 'y' => $sbg['y'], 'z' => $sbg['z'], 'fit' => $sbg['fit']] : new stdClass()) ?>,
-      defaults: { op: 18, x: 50, y: 50, z: 100, fit: 'cover' }, defaultsTip: '明顯程度 18%、置中、填滿、縮放 100%（按儲存才會生效）',
-      save: function (v) { return post({ do: 'site_bg', op: Math.round(v.op), x: v.x, y: v.y, z: Math.round(v.z), fit: v.fit }).then(function (r) { said(r, '已儲存背景設定。'); return r; }); }
+      bg: document.querySelector('.sitebg.sb-' + m), title: '調整網站背景（' + (m === 'd' ? '深色' : '淺色') + '模式）', pm: 2,
+      v: { op: b.op, x: b.x, y: b.y, z: b.z, fit: b.fit, bl: b.bl || 0 },
+      defaults: { op: 18, x: 50, y: 50, z: 100, fit: 'cover', bl: 0 }, defaultsTip: '明顯程度 18%、置中、填滿、縮放 100%、不模糊（按儲存才會生效）',
+      save: function (v) {
+        return post({ do: 'site_bg', mode: m, op: Math.round(v.op), x: v.x, y: v.y, z: Math.round(v.z), bl: Math.round(v.bl), fit: v.fit }).then(function (r) {
+          if (r.ok) { b.op = Math.round(v.op); b.x = v.x; b.y = v.y; b.z = Math.round(v.z); b.bl = Math.round(v.bl); b.fit = v.fit; }
+          said(r, '已儲存背景設定（' + (m === 'd' ? '深色' : '淺色') + '模式）'); return r;
+        });
+      }
     });
   };
-  // 兩條滑桿：拖的時候這頁先預覽，放開才儲存
-  var layer = document.querySelector('.sitebg');
-  function slider(id, onInput, save) {
-    var r = document.getElementById(id), v = document.getElementById(id + 'V');
-    r.addEventListener('input', function () { v.textContent = r.value + '%'; onInput(r.value); });
-    r.addEventListener('change', function () { save(r.value); });
-  }
-  slider('uiOp', function (x) { document.documentElement.style.setProperty('--ui-op', x + '%'); }, function (x) { post({ do: 'ui_op', v: x }).then(function (r) { said(r, '已儲存介面不透明度。'); }); });
-  // 主題色：點色塊或自己挑，這頁先換，同時儲存
-  var ap = document.getElementById('accPick'), own = document.getElementById('accOwn'), root = document.documentElement;
-  function ink(hex, w) { var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16); return v + (255 - v) * w; }); return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 > 0.55 ? '#14201b' : '#fff'; }
-  function setAcc(hex, btn) {
-    if (btn) btn.classList.add('on');
-    if (hex) { root.style.setProperty('--accent-user', hex); root.style.setProperty('--accent-ink-l', ink(hex, 0)); root.style.setProperty('--accent-ink-d', ink(hex, 0.22)); root.setAttribute('data-accent', ''); }
-    else root.removeAttribute('data-accent');
-  }
-  function saveAcc(hex) { post({ do: 'accent', v: hex }).then(function (r) { said(r, hex ? '已換成主題色 ' + hex + '。' : '已回到預設主題色。'); }); }
-  var accHex = document.getElementById('accHex'), accReset = document.getElementById('accReset');
-  own.addEventListener('input', function () { var l = own.parentNode; l.style.background = own.value; setAcc(own.value, l); accHex.textContent = own.value; });
-  own.addEventListener('change', function () { saveAcc(own.value); accReset.hidden = false; });
-  accReset.onclick = function () { var l = own.parentNode; l.style.background = ''; l.classList.remove('on'); setAcc('', null); accHex.textContent = '預設（綠）'; accReset.hidden = true; saveAcc(''); };
-  // 介面色：淺色、深色模式各存一個，改的是目前這個模式
-  var pp = document.getElementById('panPick'), pOwn = document.getElementById('panOwn'), pSw = document.getElementById('panSw'), pHex = document.getElementById('panHex'), pReset = document.getElementById('panReset');
-  var DEF = { l: '#fbfaf7', d: '#1f2224' };
-  function pmode() { return root.getAttribute('data-theme') === 'dark' ? 'd' : 'l'; }
-  function pShow() {
-    var m = pmode(), v = pp.getAttribute('data-' + m);
-    document.getElementById('panMode').textContent = m === 'd' ? '（深色模式）' : '（淺色模式）';
-    pOwn.value = v || DEF[m]; pSw.style.background = v || ''; pSw.classList.toggle('on', !!v);
-    pHex.textContent = v || '預設'; pReset.hidden = !v;
-  }
-  function pApply(m, v) {
-    if (v) { root.style.setProperty('--panel-user-' + m, v); root.setAttribute('data-panel-' + m, ''); }
-    else { root.style.removeProperty('--panel-user-' + m); root.removeAttribute('data-panel-' + m); }
-  }
-  pOwn.addEventListener('input', function () { var m = pmode(); pSw.style.background = pOwn.value; pHex.textContent = pOwn.value; pApply(m, pOwn.value); });
-  pOwn.addEventListener('change', function () { var m = pmode(); pp.setAttribute('data-' + m, pOwn.value); pShow(); post({ do: 'panel_color', mode: m, v: pOwn.value }).then(function (r) { said(r, '已儲存介面色。'); }); });
-  pReset.onclick = function () { var m = pmode(); pp.setAttribute('data-' + m, ''); pApply(m, ''); pShow(); post({ do: 'panel_color', mode: m, v: '' }).then(function (r) { said(r, '介面色已回到預設。'); }); };
-  new MutationObserver(pShow).observe(root, { attributes: true, attributeFilter: ['data-theme'] });   // 切換深淺色時，顯示那個模式的設定
-  pShow();
-  // 光暈、霧面強度：拖的時候這頁先預覽，放開才儲存
-  [['gkR', '--gk', function (x) { return x / 100; }, '%', 'gk', '光暈'], ['fbR', '--fb', function (x) { return x + 'px'; }, 'px', 'fb', '霧面']].forEach(function (c) {
-    var r = document.getElementById(c[0]), out = document.getElementById(c[0] + 'V');
-    r.addEventListener('input', function () {
-      out.textContent = +r.value ? r.value + c[3] : '關';
-      if (+r.value) document.documentElement.style.setProperty(c[1], c[2](r.value));
-      // 拉到 0 就關掉那個效果：依兩條拉桿決定 html 的 data-tb
-      var g = +document.getElementById('gkR').value, f = +document.getElementById('fbR').value, t = g ? (f ? 'frost' : 'glow') : (f ? 'blur' : '');
-      if (t) document.documentElement.setAttribute('data-tb', t); else document.documentElement.removeAttribute('data-tb');
+
+  // 三條拉桿：拖的時候先預覽，放開才儲存
+  var UNIT = { ui: '%', gk: '%', fb: 'px' };
+  [].forEach.call(document.querySelectorAll('.pslider input'), function (r) {
+    var k = r.getAttribute('data-k');
+    r.addEventListener('input', function () { C()[k] = +r.value; apply(); refresh(); });
+    r.addEventListener('change', function () {
+      if (k === 'ui') save({ do: 'ui_op', v: r.value }, '已儲存介面不透明度');
+      else { var d = { do: 'text_boost_k' }; d[k] = r.value; save(d, k === 'gk' ? '已儲存光暈' : '已儲存霧面'); }
     });
-    r.addEventListener('change', function () { var d = { do: 'text_boost_k' }; d[c[4]] = r.value; post(d).then(function (x) { said(x, '已儲存' + c[5] + '。'); }); });
   });
+
+  // 主題色、介面色、背景色
+  var NAME = { acc: '主題色', fg: '文字主色', fg2: '文字次色', panel: '介面色', bg: '背景色' };
+  // 調色：用瀏覽器的調色盤，但固定從畫面右側、預覽的下方打開，才不會蓋住預覽
+  var SET = {}, STORE = {}, EW = null, ceIn = document.getElementById('ceInput'), demo = document.querySelector('.pg-theme .accdemo');
+  function edPlace() {
+    var r = demo.getBoundingClientRect();
+    // 定位點放在「顏色」框的右邊緣外側；右邊空間不夠（約 240px）就貼著框內右側
+    var sec = demo.closest('.pg-theme').getBoundingClientRect(), x = sec.right + 6;
+    if (x + 240 > innerWidth) x = Math.max(0, sec.right - 240);
+    ceIn.style.left = Math.round(x) + 'px'; ceIn.style.right = 'auto';
+    ceIn.style.top = Math.round(r.bottom + 8) + 'px';
+  }
+  function edOpen(w) {
+    EW = w; ceIn.value = C()[w] || DEF[w][M()];
+    [].forEach.call(document.querySelectorAll('.mpick'), function (x) { x.classList.toggle('editing', x.getAttribute('data-what') === w); });
+    // 先把定位點擺好並強制重排，等瀏覽器真的用新位置畫出來（約 0.1 秒）才打開；
+    // 第一次若直接打開，瀏覽器會用舊的預設位置（右上角），之後才會是對的
+    function show() { edPlace(); void ceIn.offsetWidth; try { ceIn.showPicker(); } catch (e) { ceIn.click(); } }
+    edPlace();
+    var scrolled = demo.getBoundingClientRect().bottom > innerHeight * 0.45;
+    // 預覽太靠下面時，先把顏色區捲到上方（預覽會黏在頂端），再定位
+    if (scrolled) demo.closest('.pg-theme').scrollIntoView({ block: 'start' });
+    edPlace(); void ceIn.offsetWidth;
+    setTimeout(show, scrolled ? 160 : 90);
+  }
+  ceIn.addEventListener('input', function () { if (EW) SET[EW](ceIn.value); });
+  ceIn.addEventListener('change', function () { if (EW) STORE[EW](ceIn.value); [].forEach.call(document.querySelectorAll('.mpick.editing'), function (x) { x.classList.remove('editing'); }); });
+  [].forEach.call(document.querySelectorAll('.mpick'), function (pp) {
+    var w = pp.getAttribute('data-what');
+    SET[w] = function (v) { C()[w] = v; if (w === 'acc') C().ink = v ? ink(v) : ''; apply(); refresh(); };
+    STORE[w] = function (v) { save(w === 'acc' ? { do: 'accent', v: v } : { do: 'panel_color', what: w, v: v }, v ? '已儲存' + NAME[w] : NAME[w] + '已回到預設'); };
+    pp.querySelector('.accsw').addEventListener('pointerdown', edPlace);
+    pp.querySelector('.accsw').onclick = function () { edOpen(w); };
+    pp.querySelector('.mreset').onclick = function () { SET[w](''); STORE[w](''); };
+  });
+
+  // 依目前模式把所有控制項的值顯示出來（切換深淺色時也會重新顯示）
+  function refresh() {
+    var m = M(), c = C(), b = SBG[m];
+    document.getElementById('persModeName').textContent = m === 'd' ? '深色模式' : '淺色模式';
+    [].forEach.call(tp.children, function (x) { var on = x.getAttribute('data-tex-val') === (c.tex || ''); x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    cur.innerHTML = b ? '<img src="' + b.thumb.replace(/"/g, '&quot;') + '" alt="">' : '<span class="dim">無</span>';
+    document.getElementById('sbgAdj').hidden = document.getElementById('sbgOff').hidden = !b;
+    document.getElementById('sbgNone').hidden = !!b;
+    [].forEach.call(pick.querySelectorAll('[data-sbg]'), function (x) { x.classList.toggle('on', !!b && +x.getAttribute('data-sbg') === b.id); });
+    [].forEach.call(document.querySelectorAll('.pslider input'), function (r) {
+      var k = r.getAttribute('data-k'), v = c[k] == null ? { ui: 100, gk: 100, fb: 8 }[k] : c[k];
+      if (document.activeElement !== r) r.value = v;
+      document.getElementById(k + 'V').textContent = (k !== 'ui' && !+v) ? '關' : v + UNIT[k];
+    });
+    [].forEach.call(document.querySelectorAll('.mpick'), function (pp) {
+      var w = pp.getAttribute('data-what'), v = c[w] || '', sw = pp.querySelector('.accsw');
+      sw.style.background = v; sw.classList.toggle('on', !!v);
+      pp.querySelector('.mhex').textContent = v || '預設'; pp.querySelector('.mreset').hidden = !v;
+    });
+  }
+  new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  refresh();
 })();
 </script>
 

@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare('DELETE FROM videos WHERE id = ?')->execute([$id]);
         cleanup_scenarios();
         flash('已刪除影片');
-        redirect(url('videos.php'));
+        redirect($back !== '' ? url($back) : url('videos.php'));
     } else {
         $f = ['title' => (string)($_POST['title'] ?? ''), 'url' => (string)($_POST['url'] ?? ''), 'note' => (string)($_POST['note'] ?? ''),
               'shot_at' => (string)($_POST['shot_at'] ?? ''), 'sort_order' => (int)($_POST['sort_order'] ?? 0)];
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_head($v ? '編輯影片' : '新增影片', ['admin' => true, 'active' => 'videos']);
 ?>
-<p class="crumb"><a href="<?= h(url('videos.php')) ?>">‹ 影片列表</a></p>
+<p class="crumb"><a href="<?= h(url($back !== '' ? $back : 'videos.php')) ?>"><?= $back !== '' ? '‹ 返回' : '‹ 影片列表' ?></a></p>
 <h1><?= $v ? '編輯影片' : '新增影片' ?></h1>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 <form method="post" class="form wide">
@@ -50,7 +50,7 @@ page_head($v ? '編輯影片' : '新增影片', ['admin' => true, 'active' => 'v
   <label>標題（留空會自動抓 YouTube 的標題；抓不到就用影片代號）<input name="title" value="<?= h($f['title']) ?>" maxlength="200"></label>
   <div class="field"><span class="lbl">角色標籤</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode(array_values($selected))) ?>"></div></div>
   <label>劇本／活動標籤（選填，多個用「、」分開；打字會跳出已有的）<input name="sc" value="<?= h($scText) ?>" list="scList" autocomplete="off" maxlength="300"></label>
-  <label>日期（列表依日期由新到舊；留空會自動抓 YouTube 的發布日，抓不到就用建立日）<input name="shot_at" type="date" value="<?= h((string)$f['shot_at']) ?>"></label>
+  <label>日期（列表依日期由新到舊；留空會自動抓 YouTube 的發布日，抓不到就用建立日）<input name="shot_at" type="date" min="1000-01-01" max="9999-12-31" value="<?= h((string)$f['shot_at']) ?>"></label>
   <label>備註（選填，例如上集／下集、哪一場）<textarea name="note" rows="4"><?= h((string)$f['note']) ?></textarea></label>
   <label>排序（同一天的影片，數字小的在前面）<input name="sort_order" type="number" value="<?= (int)$f['sort_order'] ?>" style="width:100px"></label>
   <div class="actions"><button class="btn primary">儲存</button></div>

@@ -32,7 +32,7 @@ function rich_style_clean($css) {
         } elseif ($p === 'text-align') {
             $ok = preg_match('/^(left|right|center|justify)$/i', $v);
         } elseif ($p === 'font-size') {
-            $ok = preg_match('/^((xx?x?-)?(small|large)|medium|\d{1,3}(\.\d+)?(px|em|rem|%))$/i', $v);
+            $ok = preg_match('/^((xx?x?-)?(small|large)|medium|\d{1,3}(\.\d+)?(px|pt|em|rem|%))$/i', $v);
         } elseif ($p === 'font-weight') {
             $ok = preg_match('/^(normal|bold|bolder|lighter|[1-9]00)$/i', $v);
         } elseif ($p === 'font-style') {
