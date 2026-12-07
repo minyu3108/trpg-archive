@@ -30,9 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ok = '已關閉免密碼：之後要用密碼登入（密碼是上次設定的那組，想換可以在上面改）';
     }
 }
-page_head('登入密碼', ['admin' => true, 'active' => '']);
+page_head('登入密碼', ['admin' => true, 'active' => 'dash']);
 ?>
-<h1>登入密碼</h1>
+<?= backup_tabs('pw') ?>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="flash"><?= h($ok) ?></div><?php endif; ?>
 

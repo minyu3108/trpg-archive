@@ -19,7 +19,7 @@ page_head('影片', ['active' => 'videos']);
 ?>
 <div class="head-row">
   <h1>影片 <small><?= (int)$total ?> 部</small></h1>
-  <?php if ($edit): ?><a class="btn primary" href="<?= h(url('admin/video.php')) ?>">新增影片</a><?php endif; ?>
+  <?php if ($edit): ?><a class="btn primary" href="<?= h(url('admin/video.php')) ?>">新增影片</a> <a class="btn" href="<?= h(url('admin/import_videos.php')) ?>">整批新增</a><?php endif; ?>
 </div>
 <form class="filters fbar" method="get">
   <input type="search" class="fq" name="q" value="<?= h($f['q']) ?>" placeholder="搜尋標題或備註…">

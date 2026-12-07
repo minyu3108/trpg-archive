@@ -11,6 +11,9 @@ $n = db()->query(
     'SELECT (SELECT COUNT(*) FROM characters WHERE is_other = 0) AS chars,
             (SELECT COUNT(*) FROM images) AS imgs,
             (SELECT COUNT(*) FROM stories) AS stories,
+            (SELECT COUNT(*) FROM videos) AS videos,
+            (SELECT COUNT(*) FROM bgms) AS bgms,
+            (SELECT COUNT(*) FROM scenarios) AS scens,
             (SELECT COUNT(*) FROM images i WHERE i.kind NOT IN (\'bg\', \'element\') AND NOT EXISTS (SELECT 1 FROM image_characters x WHERE x.image_id = i.id)) AS untagged,
             (SELECT COUNT(*) FROM characters WHERE is_other = 0 AND portrait_id IS NULL) AS nopic,
             (SELECT COUNT(*) FROM characters WHERE is_other = 0 AND sheet_url = \'\') AS nosheet'
@@ -27,7 +30,7 @@ $checks = [
 
 page_head('總覽', ['admin' => true, 'active' => 'dash']);
 ?>
-<h1>總覽</h1>
+<?= backup_tabs('dash') ?>
 <?php if ($updNew): ?><div class="flash ok">有新版本 <b><?= h($upd['tag']) ?></b>　<a href="<?= h(url('admin/update.php')) ?>">前往更新 ›</a></div><?php endif; ?>
 <div class="dashgrid">
 <div class="dcol">
@@ -35,6 +38,9 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
   <div><b><?= (int)$n['chars'] ?></b><span>角色</span></div>
   <div><b><?= (int)$n['imgs'] ?></b><span>圖片</span></div>
   <div><b><?= (int)$n['stories'] ?></b><span>故事</span></div>
+  <div><b><?= (int)$n['videos'] ?></b><span>影片</span></div>
+  <div><b><?= (int)$n['bgms'] ?></b><span>BGM</span></div>
+  <div><b><?= (int)$n['scens'] ?></b><span>劇本／活動</span></div>
   <div><b><?= (int)$n['untagged'] ?></b><span>未標記角色的圖片</span><?php if ($n['untagged']): ?><a href="<?= h(url('admin/images.php?c=none')) ?>">去整理 ›</a><?php endif; ?></div>
   <div><b><?= (int)$n['nopic'] ?></b><span>還沒有立繪的角色</span></div>
   <div><b><?= (int)$n['nosheet'] ?></b><span>還沒填角色卡連結</span></div>

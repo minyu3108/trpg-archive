@@ -236,9 +236,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $curMode = ($_POST['mode'] ?? 'backup') === 'folder' ? 'folder' : 'backup';
-page_head('匯出（備份）', ['admin' => true, 'active' => 'export']);
+page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
 ?>
-<h1>匯出／回檔</h1>
 <?= backup_tabs('export') ?>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 <form method="post" class="form wide" id="expForm">

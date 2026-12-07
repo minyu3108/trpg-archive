@@ -215,10 +215,13 @@ body.narrow .wrap { max-width: 460px; padding-top: 6vh; }
 .lb-edit .actions { margin: 0; }
 
 /* 故事、匯入分頁、角色頁上傳區 */
-.tabs { display: flex; gap: 6px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 6px; margin: 0 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { white-space: nowrap; }
 .tabs a { padding: 8px 16px; color: var(--ink); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs a.on { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
 .tabs a:hover { text-decoration: none; background: var(--bg2); }
+.tabs .tsep { align-self: center; width: 1px; height: 16px; background: var(--line); margin: 0 6px; flex: none; }
 .small-link { font-size: .8rem; font-weight: 400; margin-left: 8px; }
 .reader { max-width: 760px; }
 .reader .smeta { margin-bottom: 8px; }

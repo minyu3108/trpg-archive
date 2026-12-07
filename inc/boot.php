@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.18.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.19.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
@@ -265,9 +265,9 @@ function page_head($title, $opt = []) {
         echo $nav('dash', 'admin/', '總覽') . $sep
             . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $sep
             . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋整批匯入') . $sep
-            . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('export', 'admin/export.php', '匯出／回檔') . $nav('links', 'admin/links.php', '常用網站');
+            . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('links', 'admin/links.php', '常用網站');
         $np = empty($_SESSION['admin']) && is_admin();   // 免密碼模式：沒有登入這回事，不顯示登出
-        $right = '<a href="' . h(url('')) . '">回前台</a><a href="' . h(url('admin/account.php')) . '">密碼</a>'
+        $right = '<a href="' . h(url('')) . '">回前台</a>'
             . ($np ? '' : '<a href="' . h(url('login.php')) . '?out=1&amp;t=' . h(csrf_token()) . '">登出</a>');
     } else {
         echo $nav('home', '', '角色') . $nav('gallery', 'gallery.php', '圖庫') . $nav('stories', 'stories.php', '故事') . $nav('videos', 'videos.php', '影片') . $nav('bgm', 'bgm.php', 'BGM') . $nav('scenarios', 'timeline.php', '劇本／活動') . $nav('links', 'links.php', '常用網站');
@@ -338,15 +338,16 @@ function import_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . $t('bgm', 'admin/import_bgm.php', '整批新增 BGM') . '</div>';
+    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . $t('bgm', 'admin/import_bgm.php', '整批新增 BGM') . $t('videos', 'admin/import_videos.php', '整批新增影片') . '</div>';
 }
 
-/** 匯出／回檔頁上方的切換 */
+/** 總覽區上方的分頁（一排）：總覽｜匯出、匯入、自動備份｜登入密碼 */
 function backup_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    return '<div class="tabs">' . $t('export', 'admin/export.php', '匯出（備份）') . $t('restore', 'admin/restore.php', '匯入（回檔）') . $t('auto', 'admin/autobackup.php', '自動備份') . '</div>';
+    $sp = '<span class="tsep"></span>';
+    return '<div class="tabs">' . $t('dash', 'admin/', '總覽') . $sp . $t('export', 'admin/export.php', '匯出') . $t('restore', 'admin/restore.php', '匯入（回檔）') . $t('auto', 'admin/autobackup.php', '自動備份') . $sp . $t('pw', 'admin/account.php', '登入密碼') . '</div>';
 }
 
 /** 去掉頭尾的空白與常見分隔符號（UTF-8 安全；內建 trim 以位元組處理，會破壞全形字元） */

@@ -83,9 +83,8 @@ $cur = $pdo->query('SELECT (SELECT COUNT(*) FROM characters WHERE is_other = 0) 
 $folder = backup_folder_list($bdir);
 $label = ['characters' => '角色', 'images' => '圖片', 'stories' => '故事', 'videos' => '影片', 'bgms' => 'BGM', 'scenarios' => '劇本／活動'];
 
-page_head('匯入（回檔）', ['admin' => true, 'active' => 'export']);
+page_head('匯入（回檔）', ['admin' => true, 'active' => 'dash']);
 ?>
-<h1>匯出／回檔</h1>
 <?= backup_tabs('restore') ?>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 

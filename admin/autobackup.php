@@ -29,9 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $c = autobk_cfg();
 $list = $c['dir'] !== '' ? autobk_list($c['dir']) : [];
 $total = 0; foreach ($list as $i) $total += $i[1];
-page_head('自動備份', ['admin' => true, 'active' => 'export']);
+page_head('自動備份', ['admin' => true, 'active' => 'dash']);
 ?>
-<h1>匯出／回檔</h1>
 <?= backup_tabs('auto') ?>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="flash"><?= h($ok) ?></div><?php endif; ?>
