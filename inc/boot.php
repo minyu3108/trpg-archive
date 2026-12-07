@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.17.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.18.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
@@ -52,7 +52,12 @@ function json_out($data, $code = 200) {
 }
 
 /* ---------- 登入與 CSRF ---------- */
-function is_admin() { return !empty($_SESSION['admin']); }
+function is_admin() {
+    if (!empty($_SESSION['admin'])) return true;
+    static $np = null;   // 免密碼模式（後台「登入密碼」頁開啟）：打開網站的人都是管理員
+    if ($np === null) { try { $np = !defined('SETUP_PAGE') && setting('admin_nopass', '0') === '1'; } catch (Throwable $e) { $np = false; } }
+    return $np;
+}
 /** 儲存後要回去的頁面（只接受站內的簡單頁面，例如 scenario.php?id=3），否則回傳空字串 */
 function back_param() {
     $b = (string)($_GET['back'] ?? $_POST['back'] ?? '');
@@ -261,8 +266,9 @@ function page_head($title, $opt = []) {
             . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $sep
             . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋整批匯入') . $sep
             . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('export', 'admin/export.php', '匯出／回檔') . $nav('links', 'admin/links.php', '常用網站');
-        $right = '<a href="' . h(url('')) . '">回前台</a>'
-            . '<a href="' . h(url('login.php')) . '?out=1&amp;t=' . h(csrf_token()) . '">登出</a>';
+        $np = empty($_SESSION['admin']) && is_admin();   // 免密碼模式：沒有登入這回事，不顯示登出
+        $right = '<a href="' . h(url('')) . '">回前台</a><a href="' . h(url('admin/account.php')) . '">密碼</a>'
+            . ($np ? '' : '<a href="' . h(url('login.php')) . '?out=1&amp;t=' . h(csrf_token()) . '">登出</a>');
     } else {
         echo $nav('home', '', '角色') . $nav('gallery', 'gallery.php', '圖庫') . $nav('stories', 'stories.php', '故事') . $nav('videos', 'videos.php', '影片') . $nav('bgm', 'bgm.php', 'BGM') . $nav('scenarios', 'timeline.php', '劇本／活動') . $nav('links', 'links.php', '常用網站');
         $right = is_admin() ? '<a href="' . h(url('admin/')) . '">後台</a>' : '<a href="' . h(url('login.php')) . '">登入</a>';
@@ -286,7 +292,7 @@ function page_foot($scripts = []) {
     // 登入狀態下，前台頁面也載入快速編輯所需的資料與腳本
     if (is_admin() && (empty($GLOBALS['admin_page']) || defined('ADMIN_VIEW'))) {
         echo chars_for_js();
-        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/bglayers.js', 'assets/js/quick.js'], $scripts);
+        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/bglayers.js', 'assets/js/authorpick.js', 'assets/js/quick.js'], $scripts);
     }
     echo '<script src="' . h(url('assets/js/app.js')) . '?v=' . asset_v('assets/js/app.js') . '"></script>';
     foreach ($scripts as $s) {

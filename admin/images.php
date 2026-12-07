@@ -95,4 +95,4 @@ page_head('圖片整理', ['admin' => true, 'active' => 'images']);
 <?= scenario_datalist() ?>
 <?= author_datalist() ?>
 <?= chars_for_js() ?>
-<?php page_foot(['assets/js/admin.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/authorpick.js']); ?>

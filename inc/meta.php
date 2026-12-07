@@ -34,7 +34,7 @@ function all_authors() {
 
 function author_datalist() {
     $o = '<datalist id="aList">';
-    foreach (all_authors() as $a) $o .= '<option value="' . h($a['name']) . '">';
+    foreach (all_authors() as $a) $o .= '<option value="' . h($a['name']) . '" data-n="' . (int)$a['n'] . '">';
     return $o . '</datalist>';
 }
 

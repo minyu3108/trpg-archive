@@ -581,6 +581,7 @@ a.pl:hover, a.sc-tag:hover { background: var(--accent); color: var(--accent-ink)
 .rg-side li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .rg-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: .85rem; color: var(--text2); }
 .rg text { transition: opacity .15s; }
+.rg text.dim { opacity: .5; }   /* 選了角色後，其他人的名字淡一點但還是看得到 */
 .rg text.lo { opacity: 0; }
 
 .rg-col { display: flex; flex-direction: column; gap: 12px; }
@@ -1361,3 +1362,11 @@ details.help code, #abOpts code { word-break: break-all; }
 .bgadj label b, .pslider > span b { display: inline-flex; align-items: center; gap: 3px; }
 .bgadj label b { opacity: 1; color: var(--dim); }
 .bgadj label b i, .pslider > span b i { font-style: normal; min-width: 1.2em; }
+
+/* 作者多選清單 */
+.apick { position: fixed; z-index: 100000; max-height: 260px; overflow-y: auto; background: var(--panel-solid); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 4px; }
+.apick-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 6px 8px; color: inherit; font: inherit; cursor: pointer; }
+.apick-row:hover, .apick-row.on { background: var(--hover, rgba(128,128,128,.14)); }
+.apick-ck { flex: none; width: 1.2em; color: var(--accent); font-weight: 700; text-align: center; }
+.apick-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apick-empty { padding: 8px; }

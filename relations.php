@@ -83,7 +83,7 @@ page_head('角色關係圖');
         n.im = mk('image', { href: n.img, preserveAspectRatio: 'xMidYMin slice', 'clip-path': 'url(#rgc' + n.id + ')', width: n.r * 2, height: n.r * 2, 'class': 'ni' }, gI);
       }
       n.el = mk('circle', { 'class': 'n' + (face ? ' face' : ''), r: n.r }, gN);
-      n.t = mk('text', { 'text-anchor': 'middle' }, gT); n.t.textContent = n.name; if (mode === 'face' && n.img) n.noText = true;
+      n.t = mk('text', { 'text-anchor': 'middle' }, gT); n.t.textContent = n.name; n.noText = (mode === 'face' && !!n.img);   // 節點會沿用舊的，每次都要重設
       n.el.addEventListener('pointerdown', function (ev) { drag = n; n.moved = false; n.el.setPointerCapture(ev.pointerId); alpha = Math.max(alpha, .3); kick(); });
       n.el.addEventListener('pointermove', function (ev) { if (drag !== n) return; var p = pt(ev); n.x = p.x; n.y = p.y; n.vx = n.vy = 0; n.moved = true; alpha = Math.max(alpha, .3); });
       n.el.addEventListener('pointerup', function () { if (!n.moved) pick(n.id); drag = null; });
