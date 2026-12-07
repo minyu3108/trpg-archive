@@ -79,7 +79,7 @@
     items: visible,
     get: function (it) { return !!sel[it.getAttribute('data-bid')]; },
     set: function (it, v) { var k = it.getAttribute('data-bid'); if (v) sel[k] = true; else delete sel[k]; },
-    done: refresh
+    done: function () { refresh(); }
   });
 
   // 面板：選取資訊列
@@ -108,6 +108,12 @@
     var n = list.filter(has).length;
     return !list.length || n === 0 ? 'none' : (n === list.length ? 'all' : 'some');
   }
+  // 劇本／活動標籤：有編號就做成連結（和重新整理後的樣子一樣）；剛新增、還沒編號的才先用純文字
+  function scTag(n, path) {
+    var id = (window.SC_IDS || {})[n], base = (window.APP && APP.base) || '';
+    if (!id) return el('span', 'sc-tag', '# ' + n);
+    var a = el('a', 'sc-tag', '# ' + n); a.href = base + path + id; return a;
+  }
   // 項目上顯示的標籤文字：改完直接換掉，不用重新載入
   function repaint(it) {
     var base = (window.APP && APP.base) || '';
@@ -116,14 +122,14 @@
     if (it.tagName === 'TR') {
       var c1 = it.cells[1], c2 = it.cells[2];
       if (c1) { c1.textContent = ''; if (cs.length) c1.textContent = cs.map(function (id) { return charById[id].name; }).join('、'); else c1.appendChild(el('span', 'bad', '未標記')); }
-      if (c2) { c2.textContent = ''; if (ss.length) ss.forEach(function (n) { c2.appendChild(el('span', 'sc-tag', '# ' + n)); c2.appendChild(document.createTextNode(' ')); }); else c2.appendChild(el('span', 'bad', '未標記')); }
+      if (c2) { c2.textContent = ''; if (ss.length) ss.forEach(function (n) { c2.appendChild(scTag(n, 'admin/stories.php?sc=')); c2.appendChild(document.createTextNode(' ')); }); else c2.appendChild(el('span', 'bad', '未標記')); }
       return;
     }
     var meta = it.querySelector('.smeta'); if (!meta) return;
     [].slice.call(meta.querySelectorAll('.sc-tag, a.pl')).forEach(function (a) { a.remove(); });
     var anchor = meta.querySelector('a.icl');   // 影片卡片的編輯鈕要留在最後
     function put(node) { if (anchor) meta.insertBefore(node, anchor); else meta.appendChild(node); }
-    ss.forEach(function (n) { put(el('span', 'sc-tag', '# ' + n)); });
+    ss.forEach(function (n) { put(scTag(n, 'scenario.php?id=')); });
     cs.forEach(function (id) { var a = el('a', 'pl', charById[id].name); a.href = base + 'character.php?id=' + id; put(a); });
   }
 
@@ -134,7 +140,7 @@
   var tbC = el('button', '', '角色'), tbS = el('button', '', '劇本／活動');
   tbC.type = tbS.type = 'button';
   ptabs.appendChild(tbC); ptabs.appendChild(tbS);
-  var busy = false;
+  var busy = false, ordC = {}, ordS = {};
   function say(t) { ptoast.textContent = t; ptoast.hidden = false; clearTimeout(say.t); say.t = setTimeout(function () { ptoast.hidden = true; }, 2200); }
 
   function prow(label, st, count, onClick, extra) {
@@ -147,36 +153,88 @@
     r.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } };
     return r;
   }
+  // 最近用過的角色（和圖片頁共用同一份紀錄）
+  function recentIds() { try { return JSON.parse(localStorage.getItem('recentChars') || '[]'); } catch (e) { return []; } }
+  function pushRecent(id) {
+    var a = recentIds().filter(function (x) { return x !== id; }); a.unshift(id);
+    try { localStorage.setItem('recentChars', JSON.stringify(a.slice(0, 40))); } catch (e) { /* 忽略 */ }
+  }
+  var recMode = 'sc';
+  try { recMode = localStorage.getItem('recMode') === 'freq' ? 'freq' : 'sc'; } catch (e) { /* 忽略 */ }
+  var modeBar = el('div', 'tp-mode'), mSc = el('button', '', '依劇本／活動'), mFq = el('button', '', '依常一起出現');
+  mSc.type = mFq.type = 'button';
+  modeBar.appendChild(el('span', 'dim', '推薦角色')); modeBar.appendChild(mSc); modeBar.appendChild(mFq);
+  function setMode(m) { recMode = m; try { localStorage.setItem('recMode', m); } catch (e) { /* 忽略 */ } render(); }
+  mSc.onclick = function () { setMode('sc'); }; mFq.onclick = function () { setMode('freq'); };
+
+  var lastSig = null, lastTab = null;
   function render() {
     var list = selItems(), s = pq.value.trim().toLowerCase();
+    var sig = list.map(function (it) { return it.getAttribute('data-bid'); }).join(',') + '|' + recMode;
     tbC.classList.toggle('on', ptab === 'c'); tbS.classList.toggle('on', ptab === 's');
+    mSc.classList.toggle('on', recMode === 'sc'); mFq.classList.toggle('on', recMode === 'freq');
+    modeBar.hidden = ptab !== 'c';
     pq.placeholder = ptab === 'c' ? '搜尋角色…' : '搜尋或輸入新的劇本／活動…';
     phint.textContent = list.length ? '點一下＝加上／移除（✓ 全部有、– 部分有）' : '先勾選' + B.unit + '，再點標籤';
     plist.textContent = '';
+    var scMap = window.SC_CHARS || {};
     if (ptab === 'c') {
-      var cnt = {}; list.forEach(function (it) { chOf(it).forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });
-      var ord = chars.slice().sort(function (a, b) { return (cnt[b.id] || 0) - (cnt[a.id] || 0); });
-      ord.forEach(function (c) {
+      // 排序：① 選取項目上已有的角色 ② 推薦角色（劇本／活動裡出現過、或常一起出現）③ 最近用過的。點標籤後順序不動，換選取時才重排
+      if (ordC.sig !== sig) {
+        var cnt = {}; list.forEach(function (it) { chOf(it).forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });
+        var inSel = {}, rel = {}, out = [];
+        chars.filter(function (c) { return cnt[c.id]; }).sort(function (a, b) { return cnt[b.id] - cnt[a.id]; }).forEach(function (c) { inSel[c.id] = true; out.push(c); });
+        var rec = [];
+        if (recMode === 'freq') {
+          var co = window.CO || {}, w = {};
+          Object.keys(cnt).forEach(function (a) { (co[a] || []).forEach(function (p) { if (!inSel[p[0]]) w[p[0]] = (w[p[0]] || 0) + cnt[a] * p[1]; }); });
+          rec = Object.keys(w).map(Number).sort(function (x, y) { return w[y] - w[x]; });
+        } else {
+          var seen = {};
+          list.forEach(function (it) { scOf(it).forEach(function (n) { (scMap[n] || []).forEach(function (id) { if (!seen[id]) { seen[id] = true; rec.push(id); } }); }); });
+        }
+        rec.forEach(function (id) { if (charById[id] && !inSel[id] && !rel[id]) { rel[id] = true; out.push(charById[id]); } });
+        var rk = {}; recentIds().forEach(function (id, i) { rk[id] = i; });
+        var rest = chars.filter(function (c) { return !inSel[c.id] && !rel[c.id]; });
+        rest = rest.filter(function (c) { return rk[c.id] !== undefined; }).sort(function (a, b) { return rk[a.id] - rk[b.id]; })
+          .concat(rest.filter(function (c) { return rk[c.id] === undefined; }));
+        ordC.sig = sig; ordC.list = out.concat(rest); ordC.rel = rel;
+      }
+      ordC.list.forEach(function (c) {
         if (s && (c.name + ' ' + c.sub + ' ' + c.pl).toLowerCase().indexOf(s) < 0) return;
         var st = stateOf(list, function (it) { return chOf(it).indexOf(c.id) >= 0; });
-        plist.appendChild(prow(c.name, st, 0, function () { toggle('chars', c.id, st === 'all' ? 'remove' : 'add'); }));
+        plist.appendChild(prow(c.name, st, 0, function () { toggle('chars', c.id, st === 'all' ? 'remove' : 'add'); }, ordC.rel[c.id] ? 'rel' : ''));
       });
       if (!plist.children.length) plist.appendChild(el('span', 'dim', '沒有符合的角色'));
     } else {
       var names = {}; (window.SCENARIOS || []).forEach(function (n) { names[n] = true; });
       items.forEach(function (it) { scOf(it).forEach(function (n) { names[n] = true; }); });
-      var sc = {}; list.forEach(function (it) { scOf(it).forEach(function (n) { sc[n] = (sc[n] || 0) + 1; }); });
+      // 反向推薦：選取項目上的角色，曾經出現在哪些劇本／活動，那些排最前面
+      if (ordS.sig !== sig) {
+        var cc = {}; list.forEach(function (it) { chOf(it).forEach(function (id) { cc[id] = (cc[id] || 0) + 1; }); });
+        var score = {};
+        Object.keys(names).forEach(function (n) { var t = 0; (scMap[n] || []).forEach(function (id) { t += cc[id] || 0; }); score[n] = t; });
+        ordS.sig = sig; ordS.score = score;
+        ordS.list = Object.keys(names).sort(function (a, b) { return (score[b] - score[a]) || a.localeCompare(b, 'zh-Hant'); });
+      }
+      var scl = ordS.list.filter(function (n) { return names[n]; }), seenS = {};
+      scl.forEach(function (n) { seenS[n] = 1; });
+      Object.keys(names).forEach(function (n) { if (!seenS[n]) scl.push(n); });
       var exact = false;
-      Object.keys(names).sort(function (a, b) { return ((sc[b] || 0) - (sc[a] || 0)) || a.localeCompare(b, 'zh-Hant'); }).forEach(function (n) {
+      scl.forEach(function (n) {
         if (n.toLowerCase() === s) exact = true;
         if (s && n.toLowerCase().indexOf(s) < 0) return;
         var st = stateOf(list, function (it) { return scOf(it).indexOf(n) >= 0; });
-        plist.appendChild(prow(n, st, 0, function () { toggle('sc', n, st === 'all' ? 'remove' : 'add'); }));
+        var row = prow(n, st, 0, function () { toggle('sc', n, st === 'all' ? 'remove' : 'add'); }, (ordS.score[n] || 0) > 0 ? 'rel' : '');
+        if ((ordS.score[n] || 0) > 0) row.title = '選取項目的角色出現過的劇本／活動';
+        plist.appendChild(row);
       });
       var raw = pq.value.trim();
       if (raw && !exact) plist.appendChild(prow('＋ 新增「' + raw + '」並加上', 'none', 0, function () { toggle('sc', raw, 'add'); pq.value = ''; }, 'rel'));
       if (!plist.children.length) plist.appendChild(el('span', 'dim', '還沒有劇本／活動，在上面輸入名稱就能新增'));
     }
+    // 換了選取的項目（或換分頁）：清單回到最上面，推薦的排在最前面
+    if (sig !== lastSig || ptab !== lastTab) { plist.scrollTop = 0; lastSig = sig; lastTab = ptab; }
   }
   function toggle(what, val, mode) {
     var list = selItems();
@@ -201,6 +259,7 @@
         if (!RELOAD) repaint(it);
       });
       if (RELOAD) { keepReload(data.ids, '已更新（' + list.length + ' ' + B.unit + '），選取還在。'); return; }
+      if (what === 'chars' && mode === 'add') pushRecent(val);
       var nm = what === 'chars' ? (charById[val] ? charById[val].name : '') : val;
       say((mode === 'add' ? '已加上「' : '已移除「') + nm + '」（' + list.length + ' ' + B.unit + '）');
       render();
@@ -224,7 +283,7 @@
   pq.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && ptab === 's' && pq.value.trim()) { e.preventDefault(); toggle('sc', pq.value.trim(), 'add'); pq.value = ''; }
   });
-  pane.appendChild(ptabs); pane.appendChild(pq); pane.appendChild(phint); pane.appendChild(plist); pane.appendChild(pclr); pane.appendChild(ptoast);
+  pane.appendChild(ptabs); pane.appendChild(modeBar); pane.appendChild(pq); pane.appendChild(phint); pane.appendChild(plist); pane.appendChild(pclr); pane.appendChild(ptoast);
   if (TAGGED) tools.appendChild(pane);
   var _refresh = refresh; refresh = function () { _refresh(); if (typeof render === 'function' && TAGGED) render(); };
   // 常用網站另外有：換分類、刪除

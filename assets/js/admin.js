@@ -346,6 +346,7 @@
         r.addEventListener('drop', function (e) { e.preventDefault(); r.classList.remove('drop'); onDrop(); });
         return r;
       }
+      var ordCache = {};
       function render() {
         var sel = cellsSel(), s = q.value.trim().toLowerCase();
         hint.textContent = sel.length ? '點一下＝加上／移除（✓ 全部有、– 部分有），也可把圖拖到標籤上' : '先勾選圖片再點標籤；沒選圖時點標籤＝看它的圖';
@@ -354,6 +355,9 @@
         var byId = {}, rel = {}, ordered = [];
         chars.forEach(function (c) { byId[c.id] = c; });
         // 排序：① 選取的圖片上已有的角色（出現在越多張的越前面）② 劇本／活動相關角色 ③ 最近用過的
+        // 點標籤加上／移除後，列表順序不動；換選取的圖、或換推薦方式時才重新排序
+        var sig = sel.map(function (c) { return c.getAttribute('data-id'); }).join(',') + '|' + recMode + '|' + boostIds.join(',');
+        var hit = ordCache.sig === sig;
         var selCnt = {}, inSel = {};
         sel.forEach(function (cell) { chOf(cell).forEach(function (id) { selCnt[id] = (selCnt[id] || 0) + 1; }); });
         var first = chars.filter(function (c) { return selCnt[c.id]; }).sort(function (a, b) { return selCnt[b.id] - selCnt[a.id]; });
@@ -368,6 +372,8 @@
         }
         recIds.forEach(function (id) { if (byId[id] && !inSel[id]) { rel[id] = true; ordered.push(byId[id]); } });
         ordered = ordered.concat(byRecent(chars).filter(function (c) { return !rel[c.id] && !inSel[c.id]; }));
+        if (hit) { ordered = ordCache.ordered.slice(); rel = ordCache.rel; }
+        else { ordCache.sig = sig; ordCache.ordered = ordered.slice(); ordCache.rel = rel; ordCache.scOrder = null; }
         ordered.forEach(function (c) {
           if (s && (c.name + ' ' + c.sub + ' ' + c.pl).toLowerCase().indexOf(s) < 0) return;
           var st = state(sel, function (cell) { return chOf(cell).indexOf(c.id) >= 0; });
@@ -389,7 +395,17 @@
           var sc = 0; (scMap[n] || []).forEach(function (id) { sc += chCnt[id] || 0; });
           score[n] = sc;
         });
-        Object.keys(names).sort(function (a, b) { return (score[b] - score[a]) || a.localeCompare(b, 'zh-Hant'); }).forEach(function (n) {
+        var scList;
+        if (hit && ordCache.scOrder) {
+          var seenN = {}; scList = ordCache.scOrder.filter(function (n) { return names[n]; });
+          scList.forEach(function (n) { seenN[n] = 1; });
+          Object.keys(names).forEach(function (n) { if (!seenN[n]) scList.push(n); });
+          score = ordCache.scScore;
+        } else {
+          scList = Object.keys(names).sort(function (a, b) { return (score[b] - score[a]) || a.localeCompare(b, 'zh-Hant'); });
+          ordCache.scOrder = scList.slice(); ordCache.scScore = score;
+        }
+        scList.forEach(function (n) {
           if (s && n.toLowerCase().indexOf(s) < 0) return;
           var st = state(sel, function (cell) { return scOf(cell).indexOf(n) >= 0; });
           var scObj = { name: n };
@@ -400,6 +416,7 @@
           if (score[n] > 0) { srow.classList.add('rel'); srow.title = '選取圖片的角色出現過的劇本／活動'; }
           listS.appendChild(srow);
         });
+        if (!hit) { listC.scrollTop = 0; listS.scrollTop = 0; }   // 換了選取的圖：回到最上面
         listS.hidden = !listS.children.length; titleS.hidden = true;
         titleS.textContent = sel.length ? '劇本／活動（有這些角色出現過的排在前面）' : '劇本／活動';
       }
