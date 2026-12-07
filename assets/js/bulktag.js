@@ -15,6 +15,12 @@
   var bar = el('div', 'batchbar'); wrap.appendChild(bar); wrap.appendChild(root);
 
   var sel = {}, last = null, shiftDown = false;
+  // 標完後要重新載入頁面才看得到新標籤；先把選取的項目記起來，重新載入後自動選回來
+  var SK = 'bulkSel:' + location.pathname + location.search;
+  function keepReload(ids, note) {
+    try { sessionStorage.setItem(SK, JSON.stringify({ ids: ids, note: note })); } catch (e) { /* 忽略 */ }
+    location.reload();
+  }
   document.addEventListener('keydown', function (e) { if (e.key === 'Shift') shiftDown = true; });
   document.addEventListener('keyup', function (e) { if (e.key === 'Shift') shiftDown = false; });
 
@@ -91,44 +97,136 @@
   var tools = el('div', 'batch-tools'); bar.appendChild(tools);
   var msg = el('div', 'dim bb-msg');
 
-  // 角色
-  var rc = el('div', 'brow'); rc.appendChild(el('span', 'blab', '角色'));
-  var pk = el('div', 'picker pop'); pk.setAttribute('data-name', 'bt_chars[]'); pk.setAttribute('data-selected', '[]');
-  // 劇本／活動
-  var rs = el('div', 'brow'); rs.appendChild(el('span', 'blab', '劇本／活動'));
-  var si = el('input'); si.placeholder = '劇本／活動標籤…（多個用「、」）'; si.maxLength = 300; si.autocomplete = 'off';
-  var dl = el('datalist'); dl.id = 'btScList';
-  (window.SCENARIOS || []).forEach(function (n) { var o = el('option'); o.value = n; dl.appendChild(o); });
-  si.setAttribute('list', 'btScList');
-
-  function run(what, mode) {
-    var ids = Object.keys(sel);
-    if (!ids.length) { msg.textContent = '請先勾選要標記的' + B.unit + '。'; return; }
-    var data = { do: 'bulk_tag', target: B.type, what: what, mode: mode, ids: ids };
-    if (what === 'chars') {
-      var cs = [].map.call(pk.querySelectorAll('input[name="bt_chars[]"]'), function (i) { return i.value; });
-      if (!cs.length && mode !== 'set') { msg.textContent = '請先選角色。'; return; }
-      data.chars = cs.join(',');
-    } else {
-      if (!si.value.trim() && mode !== 'set') { msg.textContent = '請先輸入劇本／活動標籤。'; return; }
-      data.sc = si.value;
+  // 角色／劇本：像圖片頁的標籤面板——先勾選項目，再點一下標籤＝加上（全都有時＝移除）。不重新載入頁面
+  var TAGGED = true, RELOAD = B.type === 'link';   // 常用網站的標籤顯示比較複雜：改完重新載入（選取會保留）
+  var chars = window.CHARS || [], charById = {};
+  chars.forEach(function (c) { charById[c.id] = c; });
+  function chOf(it) { return (it.getAttribute('data-ch') || '').split(',').filter(Boolean).map(Number); }
+  function scOf(it) { return (it.getAttribute('data-sc') || '').split('、').filter(Boolean); }
+  function selItems() { return items.filter(function (it) { return sel[it.getAttribute('data-bid')]; }); }
+  function stateOf(list, has) {
+    var n = list.filter(has).length;
+    return !list.length || n === 0 ? 'none' : (n === list.length ? 'all' : 'some');
+  }
+  // 項目上顯示的標籤文字：改完直接換掉，不用重新載入
+  function repaint(it) {
+    var base = (window.APP && APP.base) || '';
+    var cs = chOf(it).filter(function (id) { return charById[id]; }).sort(function (a, b) { return chars.indexOf(charById[a]) - chars.indexOf(charById[b]); });
+    var ss = scOf(it);
+    if (it.tagName === 'TR') {
+      var c1 = it.cells[1], c2 = it.cells[2];
+      if (c1) { c1.textContent = ''; if (cs.length) c1.textContent = cs.map(function (id) { return charById[id].name; }).join('、'); else c1.appendChild(el('span', 'bad', '未標記')); }
+      if (c2) { c2.textContent = ''; if (ss.length) ss.forEach(function (n) { c2.appendChild(el('span', 'sc-tag', '# ' + n)); c2.appendChild(document.createTextNode(' ')); }); else c2.appendChild(el('span', 'bad', '未標記')); }
+      return;
     }
-    if (mode === 'set' && !confirm((what === 'chars' ? '角色' : '劇本／活動') + '標籤會' + (data.chars || data.sc ? '全部換成上面選的' : '全部清空') + '（共 ' + ids.length + ' ' + B.unit + '）。確定？')) return;
-    msg.textContent = '處理中…';
+    var meta = it.querySelector('.smeta'); if (!meta) return;
+    [].slice.call(meta.querySelectorAll('.sc-tag, a.pl')).forEach(function (a) { a.remove(); });
+    var anchor = meta.querySelector('a.icl');   // 影片卡片的編輯鈕要留在最後
+    function put(node) { if (anchor) meta.insertBefore(node, anchor); else meta.appendChild(node); }
+    ss.forEach(function (n) { put(el('span', 'sc-tag', '# ' + n)); });
+    cs.forEach(function (id) { var a = el('a', 'pl', charById[id].name); a.href = base + 'character.php?id=' + id; put(a); });
+  }
+
+  var pane = el('div', 'tagpane');
+  var ptabs = el('div', 'ptabs'), pq = el('input', 'psearch'), phint = el('div', 'tp-hint'), plist = el('div', 'tp-list'), ptoast = el('div', 'tp-toast');
+  pq.type = 'search'; pq.autocomplete = 'off'; ptoast.hidden = true;
+  var ptab = 'c';
+  var tbC = el('button', '', '角色'), tbS = el('button', '', '劇本／活動');
+  tbC.type = tbS.type = 'button';
+  ptabs.appendChild(tbC); ptabs.appendChild(tbS);
+  var busy = false;
+  function say(t) { ptoast.textContent = t; ptoast.hidden = false; clearTimeout(say.t); say.t = setTimeout(function () { ptoast.hidden = true; }, 2200); }
+
+  function prow(label, st, count, onClick, extra) {
+    var r = el('div', 'tp-row ' + st + (extra ? ' ' + extra : ''));
+    r.setAttribute('role', 'button'); r.tabIndex = 0;
+    r.appendChild(el('span', 'tp-box', st === 'all' ? '✓' : (st === 'some' ? '–' : '')));
+    r.appendChild(el('span', 'tp-name', label));
+    if (count) r.appendChild(el('span', 'tp-n', String(count)));
+    r.onclick = onClick;
+    r.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } };
+    return r;
+  }
+  function render() {
+    var list = selItems(), s = pq.value.trim().toLowerCase();
+    tbC.classList.toggle('on', ptab === 'c'); tbS.classList.toggle('on', ptab === 's');
+    pq.placeholder = ptab === 'c' ? '搜尋角色…' : '搜尋或輸入新的劇本／活動…';
+    phint.textContent = list.length ? '點一下＝加上／移除（✓ 全部有、– 部分有）' : '先勾選' + B.unit + '，再點標籤';
+    plist.textContent = '';
+    if (ptab === 'c') {
+      var cnt = {}; list.forEach(function (it) { chOf(it).forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });
+      var ord = chars.slice().sort(function (a, b) { return (cnt[b.id] || 0) - (cnt[a.id] || 0); });
+      ord.forEach(function (c) {
+        if (s && (c.name + ' ' + c.sub + ' ' + c.pl).toLowerCase().indexOf(s) < 0) return;
+        var st = stateOf(list, function (it) { return chOf(it).indexOf(c.id) >= 0; });
+        plist.appendChild(prow(c.name, st, 0, function () { toggle('chars', c.id, st === 'all' ? 'remove' : 'add'); }));
+      });
+      if (!plist.children.length) plist.appendChild(el('span', 'dim', '沒有符合的角色'));
+    } else {
+      var names = {}; (window.SCENARIOS || []).forEach(function (n) { names[n] = true; });
+      items.forEach(function (it) { scOf(it).forEach(function (n) { names[n] = true; }); });
+      var sc = {}; list.forEach(function (it) { scOf(it).forEach(function (n) { sc[n] = (sc[n] || 0) + 1; }); });
+      var exact = false;
+      Object.keys(names).sort(function (a, b) { return ((sc[b] || 0) - (sc[a] || 0)) || a.localeCompare(b, 'zh-Hant'); }).forEach(function (n) {
+        if (n.toLowerCase() === s) exact = true;
+        if (s && n.toLowerCase().indexOf(s) < 0) return;
+        var st = stateOf(list, function (it) { return scOf(it).indexOf(n) >= 0; });
+        plist.appendChild(prow(n, st, 0, function () { toggle('sc', n, st === 'all' ? 'remove' : 'add'); }));
+      });
+      var raw = pq.value.trim();
+      if (raw && !exact) plist.appendChild(prow('＋ 新增「' + raw + '」並加上', 'none', 0, function () { toggle('sc', raw, 'add'); pq.value = ''; }, 'rel'));
+      if (!plist.children.length) plist.appendChild(el('span', 'dim', '還沒有劇本／活動，在上面輸入名稱就能新增'));
+    }
+  }
+  function toggle(what, val, mode) {
+    var list = selItems();
+    if (!list.length) { say('請先勾選要標記的' + B.unit + '。'); return; }
+    if (busy) return;
+    busy = true;
+    var data = { do: 'bulk_tag', target: B.type, what: what, mode: mode, ids: list.map(function (it) { return it.getAttribute('data-bid'); }) };
+    if (what === 'chars') data.chars = String(val); else data.sc = val;
     K.post(data).then(function (r) {
-      if (r.ok) location.reload(); else msg.textContent = r.msg || '失敗了';
-    }, function () { msg.textContent = '失敗了'; });
+      busy = false;
+      if (!r.ok) { say(r.msg || '失敗了'); return; }
+      list.forEach(function (it) {
+        if (what === 'chars') {
+          var a = chOf(it).filter(function (x) { return x !== val; });
+          if (mode === 'add') a.push(val);
+          it.setAttribute('data-ch', a.join(','));
+        } else {
+          var b = scOf(it).filter(function (x) { return x !== val; });
+          if (mode === 'add') b.push(val);
+          it.setAttribute('data-sc', b.join('、'));
+        }
+        if (!RELOAD) repaint(it);
+      });
+      if (RELOAD) { keepReload(data.ids, '已更新（' + list.length + ' ' + B.unit + '），選取還在。'); return; }
+      var nm = what === 'chars' ? (charById[val] ? charById[val].name : '') : val;
+      say((mode === 'add' ? '已加上「' : '已移除「') + nm + '」（' + list.length + ' ' + B.unit + '）');
+      render();
+    }, function () { busy = false; say('失敗了'); });
   }
-  function btns(row, what) {
-    [['add', '加上', ''], ['remove', '移除', ''], ['set', '取代', ' ghost']].forEach(function (o) {
-      var b = el('button', 'btn sm' + o[2], o[1]); b.type = 'button';
-      if (o[0] === 'set') b.title = '先清掉原本的標籤，再換成這裡的';
-      b.onclick = function () { run(what, o[0]); }; row.appendChild(b);
-    });
+  function clearAll() {
+    var list = selItems();
+    if (!list.length) { say('請先勾選要處理的' + B.unit + '。'); return; }
+    var what = ptab === 'c' ? 'chars' : 'sc', nm = ptab === 'c' ? '角色' : '劇本／活動';
+    if (!confirm('把選取的 ' + list.length + ' ' + B.unit + '的「' + nm + '」標籤全部清空？')) return;
+    K.post({ do: 'bulk_tag', target: B.type, what: what, mode: 'set', ids: list.map(function (it) { return it.getAttribute('data-bid'); }) }).then(function (r) {
+      if (!r.ok) { say(r.msg || '失敗了'); return; }
+      list.forEach(function (it) { it.setAttribute(what === 'chars' ? 'data-ch' : 'data-sc', ''); if (!RELOAD) repaint(it); });
+      if (RELOAD) { keepReload(list.map(function (it) { return it.getAttribute('data-bid'); }), '已清空（' + list.length + ' ' + B.unit + '）。'); return; }
+      say('已清空' + nm + '標籤'); render();
+    }, function () { say('失敗了'); });
   }
-  rc.appendChild(el('span')); btns(rc, 'chars'); rc.appendChild(pk);
-  rs.appendChild(si); rs.appendChild(dl); btns(rs, 'sc');
-  tools.appendChild(rc); tools.appendChild(rs);
+  var pclr = el('button', 'btn sm ghost', '清空選取項目的標籤'); pclr.type = 'button'; pclr.onclick = clearAll;
+  tbC.onclick = function () { ptab = 'c'; render(); }; tbS.onclick = function () { ptab = 's'; render(); };
+  pq.addEventListener('input', render);
+  pq.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && ptab === 's' && pq.value.trim()) { e.preventDefault(); toggle('sc', pq.value.trim(), 'add'); pq.value = ''; }
+  });
+  pane.appendChild(ptabs); pane.appendChild(pq); pane.appendChild(phint); pane.appendChild(plist); pane.appendChild(pclr); pane.appendChild(ptoast);
+  if (TAGGED) tools.appendChild(pane);
+  var _refresh = refresh; refresh = function () { _refresh(); if (typeof render === 'function' && TAGGED) render(); };
   // 常用網站另外有：換分類、刪除
   function linkBulk(data, ask) {
     var ids = Object.keys(sel);
@@ -136,7 +234,7 @@
     if (ask && !confirm(ask.replace('N', ids.length))) return;
     data.do = 'link_bulk'; data.ids = ids;
     msg.textContent = '處理中…';
-    K.post(data).then(function (r) { if (r.ok) location.reload(); else msg.textContent = r.msg || '失敗了'; }, function () { msg.textContent = '失敗了'; });
+    K.post(data).then(function (r) { if (r.ok) { if (data.mode === 'delete') location.reload(); else keepReload(ids, '已完成（' + ids.length + ' ' + B.unit + '）。'); } else msg.textContent = r.msg || '失敗了'; }, function () { msg.textContent = '失敗了'; });
   }
   if (B.cat) {
     var rk = el('div', 'brow'); rk.appendChild(el('span', 'blab', '分類'));
@@ -152,7 +250,6 @@
     rd.appendChild(db); tools.appendChild(rd);
   }
   tools.appendChild(msg);
-  K.initPicker(pk);
 
   // 收合：記在這個瀏覽器；沒設定過時，寬螢幕預設展開、窄螢幕預設收合（同圖片頁）
   var openKey = 'bulkOpen', want = null;
@@ -167,5 +264,14 @@
     try { localStorage.setItem(openKey, isOpen ? '1' : '0'); } catch (e) { /* 忽略 */ }
   };
   applyOpen();
+  try {
+    var kept = JSON.parse(sessionStorage.getItem(SK) || 'null');
+    sessionStorage.removeItem(SK);
+    if (kept && kept.ids) {
+      var here = {}; items.forEach(function (it) { here[it.getAttribute('data-bid')] = true; });
+      kept.ids.forEach(function (id) { if (here[id]) sel[id] = true; });
+      if (kept.note) msg.textContent = kept.note;
+    }
+  } catch (e) { /* 忽略 */ }
   refresh();
 })();

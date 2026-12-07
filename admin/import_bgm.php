@@ -3,25 +3,18 @@ require __DIR__ . '/../inc/boot.php';
 require_admin();
 
 /**
- * 一行一首：「[標題] YouTube 網址」。網址前面有文字就當標題，沒有的話新增時自動抓 YouTube 標題。
- * 一行裡有多個網址、或整段貼過來，也會一個一個找出來。
+ * 只收 YouTube 連結，一個連結一筆；標題和發布日新增時自動去 YouTube 抓。連結以外的文字會被忽略。
  */
 function parse_bgm_import($text) {
     $rows = [];
-    foreach (preg_split('/\R/u', (string)$text) as $line) {
-        $line = trim($line);
-        if ($line === '') continue;
-        if (!preg_match_all('#(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com/\S+|youtu\.be/\S+)#iu', $line, $m, PREG_OFFSET_CAPTURE)) {
-            $rows[] = ['title' => '', 'url' => $line, 'yt' => ''];
-            continue;
-        }
-        $first = true;
-        foreach ($m[0] as $hit) {
-            $url = rtrim($hit[0], ".,;，、)）");
+    $seen = [];
+    if (preg_match_all('#(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com/(?:(?!https?://)[^\s,，、])+|youtu\.be/(?:(?!https?://)[^\s,，、])+)#iu', (string)$text, $m)) {
+        foreach ($m[0] as $raw) {
+            $url = rtrim($raw, ".,;，、)）");
             if (!preg_match('#^https?://#i', $url)) $url = 'https://' . $url;
-            $title = $first && count($m[0]) === 1 ? trim_sep(substr($line, 0, $hit[1])) : '';
-            $rows[] = ['title' => mb_substr($title, 0, 200), 'url' => mb_substr($url, 0, 500), 'yt' => youtube_id($url)];
-            $first = false;
+            if (isset($seen[$url])) continue;
+            $seen[$url] = true;
+            $rows[] = ['title' => '', 'url' => mb_substr($url, 0, 500), 'yt' => youtube_id($url)];
         }
     }
     return $rows;
@@ -63,7 +56,7 @@ page_head('整批匯入', ['admin' => true, 'active' => 'import']);
 <?= import_tabs('bgm') ?>
 <?php if ($step === 'preview' && $plan): ?>
   <?php $nNew = count(array_filter($plan, function ($r) { return $r['act'] === 'new'; })); ?>
-  <p>共 <?= count($plan) ?> 行，其中 <b><?= $nNew ?></b> 首會新增。沒寫標題的，新增時會自動去 YouTube 抓（一首約 1 秒）。</p>
+  <p>共 <?= count($plan) ?> 行，其中 <b><?= $nNew ?></b> 首會新增。新增時會自動去 YouTube 抓標題（一首約 1 秒）。</p>
   <table class="tbl">
     <thead><tr><th>動作</th><th>標題</th><th>連結</th></tr></thead>
     <?php foreach ($plan as $r): ?>
@@ -78,10 +71,10 @@ page_head('整批匯入', ['admin' => true, 'active' => 'import']);
   </form>
 <?php else: ?>
   <?php if ($step === 'preview'): ?><div class="flash err">沒有讀到任何內容，請確認格式。</div><?php endif; ?>
-  <p>一行一首：<b>[標題]　YouTube 網址</b>（標題可省略，會自動抓）。也可以直接把一整串網址貼進來。</p>
+  <p>只要貼 <b>YouTube 連結</b>，標題和發布日會自動抓。貼上或打完一個連結，會自動換到下一行。</p>
   <form method="post" class="form wide">
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
-    <textarea name="text" rows="12" placeholder="https://www.youtube.com/watch?v=…&#10;雨夜 https://youtu.be/…" required><?= h($text) ?></textarea>
+    <textarea name="text" data-linkbreak rows="12" placeholder="把 YouTube 連結貼在這裡…" required><?= h($text) ?></textarea>
     <div class="field"><span class="lbl">這批 BGM 都標上哪些角色（選填）</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode(array_values($selChars))) ?>"></div></div>
     <label>劇本／活動標籤（選填，多個用「、」分開）<input name="sc" value="<?= h($scText) ?>" list="scList" autocomplete="off" maxlength="300"></label>
     <div class="actions"><button class="btn primary">預覽</button></div>
@@ -89,4 +82,4 @@ page_head('整批匯入', ['admin' => true, 'active' => 'import']);
   <?= scenario_datalist() ?>
   <?= chars_for_js() ?>
 <?php endif; ?>
-<?php page_foot(['assets/js/admin.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/linkbreak.js']); ?>

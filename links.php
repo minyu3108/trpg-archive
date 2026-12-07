@@ -125,7 +125,7 @@ page_head('常用網站', ['active' => 'links']);
   <h2 class="lk-h" title="點一下收起／展開"><span class="lk-car" aria-hidden="true">▾</span><?php if ($admin): ?><span class="lk-grip" draggable="true" title="拖曳調整分類順序">⠿</span><?php endif; ?><?= h($cat) ?> <small><?= count($list) ?></small></h2>
   <div class="linkgrid">
     <?php foreach ($list as $r): ?>
-    <div class="linkcard"<?= $admin ? ' data-lid="' . (int)$r['id'] . '"' : '' ?><?= $bulk ? ' data-bid="' . (int)$r['id'] . '"' : '' ?>>
+    <div class="linkcard"<?= $admin ? ' data-lid="' . (int)$r['id'] . '"' : '' ?><?= $bulk ? ' data-bid="' . (int)$r['id'] . '" data-ch="' . h(implode(',', array_map(function ($x) { return (int)$x['id']; }, ($tags[(int)$r['id']]['chars'] ?? [])))) . '" data-sc="' . h(implode('、', array_map(function ($x) { return $x['name']; }, ($tags[(int)$r['id']]['sc'] ?? [])))) . '"' : '' ?>>
       <?= link_card_html($r, $tags[(int)$r['id']] ?? null) ?>
       <?php if ($admin): ?>
       <details class="lc-edit">
