@@ -7,6 +7,31 @@
   function links(t) { return (t || '').match(URL_G) || []; }
 
   function init(ta) {
+    // 輸入框會隨連結變多長高，下面永遠多留幾行空白，方便把連結拖進來
+    var minH = ta.offsetHeight || 200;
+    function grow() {
+      var lh = parseFloat(getComputedStyle(ta).lineHeight) || 24;
+      ta.style.height = 'auto';
+      ta.style.height = Math.max(minH, ta.scrollHeight + lh * 6) + 'px';
+    }
+    ta.style.overflowY = 'hidden';
+    ta.style.resize = 'none';
+    // 把連結拖進來：不管放在哪裡，都加到最後面，一個一行
+    ta.addEventListener('dragover', function (e) { e.preventDefault(); });
+    ta.addEventListener('drop', function (e) {
+      var dt = e.dataTransfer; if (!dt) return;
+      var us = links((dt.getData('text/uri-list') || '') + ' ' + (dt.getData('text/plain') || ''));
+      e.preventDefault();
+      if (!us.length) return;
+      var seen = {}; us = us.filter(function (u) { if (seen[u]) return false; seen[u] = true; return true; });
+      var v = ta.value.replace(/\s+$/, '');
+      ta.value = (v ? v + '\n' : '') + us.join('\n') + '\n';
+      ta.selectionStart = ta.selectionEnd = ta.value.length;
+      grow();
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    ta.addEventListener('input', grow);
+    window.addEventListener('resize', grow);
     ta.addEventListener('paste', function (e) {
       var cd = e.clipboardData || window.clipboardData;
       if (!cd) return;
@@ -40,10 +65,11 @@
       var f = us.join('\n');
       if (f !== '') f += '\n';
       if (f !== ta.value.replace(/\r\n?/g, '\n')) ta.value = f;
+      grow();
     }
     ta.addEventListener('blur', clean);
     if (ta.form) ta.form.addEventListener('submit', clean);
-    clean();
+    clean(); grow();
   }
   document.querySelectorAll('textarea[data-linkbreak]').forEach(init);
 })();
