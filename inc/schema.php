@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 29;
+const SCHEMA_VER = 36;
 
 function schema_sql() {
     return [
@@ -234,6 +234,12 @@ function run_schema(PDO $pdo) {
     // 版本 10：圖片日期（時間軸用）。taken_src 為 NULL＝還沒找過
     ensure_column($pdo, 'images', 'taken_at', 'DATETIME NULL DEFAULT NULL');
     ensure_column($pdo, 'images', 'taken_src', 'VARCHAR(10) NULL DEFAULT NULL');
+    // 版本 30：劇本／活動自己設定的日期（時間軸用）。沒設定時，日期由底下的圖片、影片、故事自動算
+    ensure_column($pdo, 'scenarios', 'ignore_span', 'TINYINT(1) NOT NULL DEFAULT 0');   // 後台：日期範圍很大是正常的，不要提醒
+    // 版本 32：單筆內容的日期是故意的（例如回頭畫以前的東西），時間軸檢查時不要標成可疑
+    foreach (['images', 'videos', 'stories'] as $tb) ensure_column($pdo, $tb, 'date_ok', 'TINYINT(1) NOT NULL DEFAULT 0');
+    // 版本 36：重複圖片比對用的 16×16 色塊簽章（約 1 KB 一張）。舊圖片第一次比對時會自動補上
+    ensure_column($pdo, 'images', 'sig', 'VARCHAR(1100) NULL DEFAULT NULL');
     // 版本 12：BGM 的歌詞（Markdown）與歌詞來源
     ensure_column($pdo, 'bgms', 'lyrics', 'MEDIUMTEXT NULL');
     ensure_column($pdo, 'bgms', 'lyrics_src', "VARCHAR(500) NOT NULL DEFAULT ''");
@@ -280,6 +286,8 @@ function run_schema(PDO $pdo) {
     }
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
+    // 版本 35：APNG、動態 GIF 不再做縮圖（縮圖會變靜止），舊的靜止縮圖拿掉
+    try { require_once __DIR__ . '/dates.php'; drop_animated_thumbs($pdo); } catch (Exception $e) {}
     $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute(['schema_ver', (string)SCHEMA_VER]);
 }
 

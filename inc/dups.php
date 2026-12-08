@@ -30,22 +30,20 @@ function is_local_rel($rel) {
     return (bool)preg_match('#^uploads/\d{6}/[^/\\\\:*?"<>|]+\.(jpg|png|gif|webp)$#u', (string)$rel);
 }
 
-/** 64 位元差異雜湊，回傳 16 個十六進位字元；讀不到或沒有 GD 時回傳空字串 */
-function dhash_file($abs) {
-    if (!function_exists('imagecreatefromstring') || !is_file($abs)) return '';
+/** 解碼一次，同時算出 64 位元差異雜湊（16 個十六進位字元）和 16×16 色塊簽章（比對第二道檢查用）。
+ *  回傳 [phash, sig]；讀不到或沒有 GD 時是 ['', null]。sig 為 ['ar' => 長寬比, 'px' => [R,G,B,...]] */
+function fp_compute($abs) {
+    if (!function_exists('imagecreatefromstring') || !is_file($abs)) return ['', null];
     $info = @getimagesize($abs);
-    if (!$info || $info[0] < 1 || $info[1] < 1) return '';
-    @ini_set('memory_limit', '768M');
-    $lim = ini_bytes(ini_get('memory_limit'));
-    if ($lim > 0 && ($info[0] * $info[1] * 5 + memory_get_usage()) > $lim * 0.9) return '';
+    if (!$info || $info[0] < 1 || $info[1] < 1) return ['', null];
+    if (!gd_can_decode($info, $abs)) return ['', null];
     $data = @file_get_contents($abs);
     $src = $data ? @imagecreatefromstring($data) : false;
     unset($data);
-    if (!$src) return '';
+    if (!$src) return ['', null];
     $sm = imagecreatetruecolor(9, 8);
     imagefill($sm, 0, 0, imagecolorallocate($sm, 255, 255, 255));   // 透明背景當白色，避免透明區域的雜訊
     imagecopyresampled($sm, $src, 0, 0, 0, 0, 9, 8, $info[0], $info[1]);
-    imagedestroy($src);
     $g = [];
     for ($y = 0; $y < 8; $y++) {
         for ($x = 0; $x < 9; $x++) {
@@ -60,19 +58,39 @@ function dhash_file($abs) {
         for ($x = 0; $x < 8; $x++) $byte = ($byte << 1) | ($g[$y][$x] > $g[$y][$x + 1] ? 1 : 0);
         $hex .= sprintf('%02x', $byte);
     }
-    return $hex;
+    $sm = imagecreatetruecolor(16, 16);
+    imagefill($sm, 0, 0, imagecolorallocate($sm, 255, 255, 255));
+    imagecopyresampled($sm, $src, 0, 0, 0, 0, 16, 16, $info[0], $info[1]);
+    $px = [];
+    for ($y = 0; $y < 16; $y++) for ($x = 0; $x < 16; $x++) { $c = imagecolorat($sm, $x, $y); $px[] = ($c >> 16) & 255; $px[] = ($c >> 8) & 255; $px[] = $c & 255; }
+    imagedestroy($sm); imagedestroy($src);
+    return [$hex, ['ar' => $info[0] / $info[1], 'px' => $px]];
+}
+
+function dhash_file($abs) { return fp_compute($abs)[0]; }
+
+/** 簽章存進資料庫的格式：「長寬比|base64 的 768 位元組」。'-' 代表讀不到、不用再試 */
+function sig_encode($sig) {
+    return $sig ? sprintf('%.5f', $sig['ar']) . '|' . base64_encode(pack('C*', ...$sig['px'])) : '-';
+}
+function sig_decode($str) {
+    if (!is_string($str) || $str === '' || $str === '-' || strpos($str, '|') === false) return null;
+    list($ar, $b) = explode('|', $str, 2);
+    $raw = base64_decode($b, true);
+    if ($raw === false || strlen($raw) !== 768) return null;
+    return ['ar' => (float)$ar, 'px' => array_values(unpack('C*', $raw))];
 }
 
 /** 算出某張圖的 sha1 與 phash 並存進資料庫。外部連結或讀不到的圖存成空字串（代表「已處理過，沒有指紋」） */
 function fingerprint_image(array $row) {
-    $sha = ''; $ph = '';
+    $sha = ''; $ph = ''; $sig = null;
     if (is_local_rel($row['file'])) {
         $abs = ROOT . '/' . $row['file'];
         $sha = is_file($abs) ? (string)@sha1_file($abs) : '';
         $src = (is_local_rel($row['thumb']) && is_file(ROOT . '/' . $row['thumb'])) ? ROOT . '/' . $row['thumb'] : $abs;   // 有縮圖就用縮圖算，比較快也比較省記憶體
-        $ph = dhash_file($src);
+        list($ph, $sig) = fp_compute($src);
     }
-    db()->prepare('UPDATE images SET sha1 = ?, phash = ? WHERE id = ?')->execute([$sha, $ph, (int)$row['id']]);
+    db()->prepare('UPDATE images SET sha1 = ?, phash = ?, sig = ? WHERE id = ?')->execute([$sha, $ph, sig_encode($sig), (int)$row['id']]);
 }
 
 /** 補算尚未有指紋的圖片，一次最多 $n 張。回傳 [這次處理數, 剩餘數] */
@@ -102,31 +120,41 @@ function hamming_hex($a, $b) {
 function find_dup_groups($thr, $madMax = 0) {
     @set_time_limit(180);
     $pdo = db();
-    $rows = $pdo->query("SELECT id, sha1, phash, file, thumb FROM images WHERE sha1 IS NOT NULL AND (sha1 <> '' OR phash <> '') ORDER BY id")->fetchAll();
+    $rows = $pdo->query("SELECT id, sha1, phash, file, thumb, sig FROM images WHERE sha1 IS NOT NULL AND (sha1 <> '' OR phash <> '') ORDER BY id")->fetchAll();
     $ignore = [];
     foreach ($pdo->query('SELECT a, b FROM dup_ignore') as $t) $ignore[$t['a'] . '-' . $t['b']] = true;
     // 不用「A 像 B、B 像 C 就全併成一組」的連鎖法（會把不相干的圖一路串起來）：
     // 每張圖只跟各組的第一張（代表）比，夠像才加入，所以組內每張都直接像代表圖
     $cluster = [];    // 代表圖 id => [成員 id...]
     $reps = [];       // 代表圖資料
+    $repH = [];       // 代表圖的指紋，拆成前後各 32 位元的整數（比對時不用再解析文字）
     $shaOf = [];      // sha1 => 代表圖 id（檔案完全相同一定同組）
+    // 16 位元的「1 的個數」查表：兩個指紋 XOR 後查 4 次表就知道差幾個位元
+    static $pc = null;
+    if ($pc === null) { $pc = [0]; for ($i = 1; $i < 65536; $i++) $pc[$i] = $pc[$i >> 1] + ($i & 1); }
     foreach ($rows as $r) {
         $id = (int)$r['id'];
         $to = 0;
+        $hasPh = strlen((string)$r['phash']) === 16;
+        if ($hasPh) { $hi = hexdec(substr($r['phash'], 0, 8)); $lo = hexdec(substr($r['phash'], 8, 8)); }
         if ($r['sha1'] !== '' && isset($shaOf[$r['sha1']])) $to = $shaOf[$r['sha1']];
-        elseif ($thr > 0 && $r['phash'] !== '') {
+        elseif ($thr > 0 && $hasPh) {
             $best = 99;
-            foreach ($reps as $rid => $rep) {
-                if ($rep['phash'] === '') continue;
-                if (isset($ignore[$rid . '-' . $id])) continue;
-                $d = hamming_hex($rep['phash'], $r['phash']);
+            foreach ($repH as $rid => $h) {
+                $x = $hi ^ $h[0]; $y = $lo ^ $h[1];
+                $d = $pc[$x >> 16] + $pc[$x & 0xFFFF] + $pc[$y >> 16] + $pc[$y & 0xFFFF];
                 if ($d > $thr || $d >= $best) continue;
-                if (!dup_look_alike($rep, $r, $madMax)) continue;
+                if (isset($ignore[$rid . '-' . $id])) continue;
+                if (!dup_look_alike($reps[$rid], $r, $madMax)) continue;
                 $best = $d; $to = $rid;
             }
         }
         if ($to) { $cluster[$to][] = $id; if ($r['sha1'] !== '' && !isset($shaOf[$r['sha1']])) $shaOf[$r['sha1']] = $to; }
-        else { $cluster[$id] = [$id]; $reps[$id] = $r; if ($r['sha1'] !== '') $shaOf[$r['sha1']] = $id; }
+        else {
+            $cluster[$id] = [$id]; $reps[$id] = $r;
+            if ($hasPh) $repH[$id] = [$hi, $lo];
+            if ($r['sha1'] !== '') $shaOf[$r['sha1']] = $id;
+        }
     }
     $out = [];
     foreach ($cluster as $g) if (count($g) > 1) { sort($g); $out[] = $g; }
@@ -139,25 +167,12 @@ function dup_sig($row) {
     static $cache = [];
     $id = (int)$row['id'];
     if (array_key_exists($id, $cache)) return $cache[$id];
-    $rel = (is_local_rel($row['thumb']) && is_file(ROOT . '/' . $row['thumb'])) ? $row['thumb'] : $row['file'];
-    $abs = ROOT . '/' . $rel;
-    $sig = null;
-    if (is_local_rel($rel) && is_file($abs) && function_exists('imagecreatefromstring')) {
-        $info = @getimagesize($abs);
-        $data = $info ? @file_get_contents($abs) : false;
-        $src = $data ? @imagecreatefromstring($data) : false;
-        unset($data);
-        if ($src && $info[0] > 0 && $info[1] > 0) {
-            $sm = imagecreatetruecolor(16, 16);
-            imagefill($sm, 0, 0, imagecolorallocate($sm, 255, 255, 255));
-            imagecopyresampled($sm, $src, 0, 0, 0, 0, 16, 16, $info[0], $info[1]);
-            $px = [];
-            for ($y = 0; $y < 16; $y++) for ($x = 0; $x < 16; $x++) { $c = imagecolorat($sm, $x, $y); $px[] = ($c >> 16) & 255; $px[] = ($c >> 8) & 255; $px[] = $c & 255; }
-            imagedestroy($sm);
-            $sig = ['ar' => $info[0] / $info[1], 'px' => $px];
-        }
-        if ($src) imagedestroy($src);
-    }
+    $stored = $row['sig'] ?? null;
+    if (is_string($stored) && $stored !== '') return $cache[$id] = sig_decode($stored);   // 已存過：不用再解碼圖片   // 已存過：不用再解碼圖片
+    // 舊圖片還沒有簽章：算一次存起來，之後就不用再算（優先用縮圖）
+    $rel = (is_local_rel($row['thumb'] ?? '') && is_file(ROOT . '/' . $row['thumb'])) ? $row['thumb'] : $row['file'];
+    $sig = is_local_rel($rel) ? fp_compute(ROOT . '/' . $rel)[1] : null;
+    try { db()->prepare('UPDATE images SET sig = ? WHERE id = ?')->execute([sig_encode($sig), $id]); } catch (Exception $e) { /* 存不進去就下次再算 */ }
     return $cache[$id] = $sig;
 }
 

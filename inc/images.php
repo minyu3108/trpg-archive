@@ -67,6 +67,26 @@ function store_image_file($tmp, $isUpload, $orig = '') {
     return ['path' => 'uploads/' . $sub . '/' . $name, 'err' => null];
 }
 
+/** 是不是動態 WebP（檔頭 VP8X 的動畫旗標）。GD 不支援，解碼會直接當掉，所以要先認出來 */
+function webp_animated($abs) {
+    $fp = @fopen($abs, 'rb'); if (!$fp) return false;
+    $h = (string)fread($fp, 32); fclose($fp);
+    return strlen($h) >= 21 && substr($h, 0, 4) === 'RIFF' && substr($h, 8, 4) === 'WEBP' && substr($h, 12, 4) === 'VP8X' && (ord($h[20]) & 0x02) !== 0;
+}
+
+/** 這張圖現在解得開嗎？GD 解碼太大的圖（尤其 WebP）會直接當掉（Fatal error），而且攔不住，所以解碼前先用尺寸估算記憶體，不夠就不要碰。 */
+function gd_can_decode($info, $abs = '') {
+    if (!$info || $info[0] < 1 || $info[1] < 1) return false;
+    $px = (float)$info[0] * (float)$info[1];
+    $webp = ((int)($info[2] ?? 0) === IMAGETYPE_WEBP);
+    if ($webp && $abs !== '' && webp_animated($abs)) return false;   // 動態 WebP：GD 解不開，硬解會 Fatal error
+    if ($px > ($webp ? 30000000 : 120000000)) return false;   // 3000 萬畫素（WebP）／1.2 億畫素以上不處理
+    @ini_set('memory_limit', '768M');
+    $lim = ini_bytes(ini_get('memory_limit'));
+    $need = $px * ($webp ? 18 : 5) + memory_get_usage();
+    return !($lim > 0 && $need > $lim * 0.9);
+}
+
 /** 產生縮圖，回傳相對路徑；太小、記憶體不足或沒有 GD 時回傳空字串（前台就直接用原圖） */
 function make_thumb($rel, $max = 640) {
     if (!function_exists('imagecreatefromstring')) return '';
@@ -75,9 +95,8 @@ function make_thumb($rel, $max = 640) {
     if (!$info || $info[0] < 1 || $info[1] < 1) return '';
     $w = $info[0]; $h = $info[1];
     if (max($w, $h) <= $max) return '';
-    @ini_set('memory_limit', '768M');
-    $lim = ini_bytes(ini_get('memory_limit'));
-    if ($lim > 0 && ($w * $h * 5 + memory_get_usage()) > $lim * 0.9) return '';
+    if (image_animated($abs)) return '';   // APNG、動態 GIF：縮圖會變成靜止的，直接用原圖
+    if (!gd_can_decode($info, $abs)) return '';   // 太大的圖、動態 WebP 不做縮圖，前台直接用原圖
     $data = @file_get_contents($abs);
     $src = $data ? @imagecreatefromstring($data) : false;
     unset($data);

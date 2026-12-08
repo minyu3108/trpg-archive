@@ -53,7 +53,7 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 <details class="envbox pers" data-remember="pers" open>
 <summary><h2 class="first">個人化</h2></summary>
 <div class="pers-box" id="persBox">
-  <p class="pers-mode dim">正在設定：<b id="persModeName"></b>　淺色、深色模式各自一套，按右上角的 ☀ 切換後就能設定另一個模式。</p>
+  <p class="pers-mode dim">正在設定：<b id="persModeName"></b>　淺色、深色模式各自一套，按右上角的亮暗切換鈕後就能設定另一個模式。</p>
   <section class="pgroup panel pg-bg">
     <div class="pfield"><span class="pname" title="用 CSS 畫的淡淡紋理，不用圖片">紋理</span>
       <div class="texpick" id="texPick" role="radiogroup" aria-label="背景紋理">

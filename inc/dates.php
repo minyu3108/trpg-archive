@@ -28,7 +28,7 @@ function guess_date_url($u) {
     return date_ok($ts) ? $ts : 0;
 }
 
-/** 檔名常見格式：20251103、2025-11-03、2025_11_03、20260920214009（年月日時分秒）、13 位數的毫秒時間戳 */
+/** 檔名常見格式：20251103、2025-11-03、2025_11_03、20260920214009（年月日時分秒）、13 位數的毫秒時間戳、251106205919／2511062059193（兩位數年份） */
 function guess_date_name($s) {
     if ($s === '') return 0;
     // 年月日＋時分（秒）：20260920214009、20260920_2140、2026-09-20 21.40.09、20260920T214009
@@ -41,6 +41,16 @@ function guess_date_name($s) {
         if (date_ok($ts)) return $ts;
     }
     if (preg_match('/(?<!\d)(1[5-9]\d{8})\d{3}(?!\d)/', $s, $m) && date_ok((int)$m[1])) return (int)$m[1];
+    // 兩位數年份、日期和時間中間有分隔：260916_183421、260916-183421
+    if (preg_match('/(?<!\d)(2\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[-_.]([01]\d|2[0-3])([0-5]\d)([0-5]\d)(?!\d)/', $s, $m)) {
+        $ts = strtotime('20' . $m[1] . '-' . $m[2] . '-' . $m[3] . ' ' . $m[4] . ':' . $m[5] . ':' . $m[6]);
+        if (date_ok($ts)) return $ts;
+    }
+    // 兩位數年份：251106205919（年月日時分秒），後面可多一位數字（例如 2511062059193）
+    if (preg_match('/(?<!\d)(2\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])([0-5]\d)([0-5]\d)\d?(?!\d)/', $s, $m)) {
+        $ts = strtotime('20' . $m[1] . '-' . $m[2] . '-' . $m[3] . ' ' . $m[4] . ':' . $m[5] . ':' . $m[6]);
+        if (date_ok($ts)) return $ts;
+    }
     return 0;
 }
 
@@ -85,6 +95,52 @@ function date_rescan_names($pdo = null) {
         $ts = guess_date_name((string)($r['orig_name'] ?? '')) ?: guess_date_name((string)$r['title']);
         if (!$ts) continue;
         $pdo->prepare("UPDATE images SET taken_at = ?, taken_src = 'name' WHERE id = ?")->execute([date('Y-m-d H:i:s', $ts), (int)$r['id']]);
+        $n++;
+    }
+    return $n;
+}
+
+/** 是不是動態圖：APNG（PNG 檔頭有 acTL 區塊）或多影格的 GIF。GD 縮圖只會留下第一格，所以動態圖不做縮圖，前台直接用原圖才會動 */
+function image_animated($abs) {
+    $fp = @fopen($abs, 'rb'); if (!$fp) return false;
+    $head = (string)fread($fp, 8);
+    $res = false;
+    if ($head === "\x89PNG\r\n\x1a\n") {
+        // 依序讀區塊：長度(4)＋類型(4)＋資料＋CRC(4)；acTL 一定在第一個 IDAT 之前
+        for ($i = 0; $i < 200; $i++) {
+            $h = fread($fp, 8);
+            if (strlen($h) < 8) break;
+            $len = unpack('N', substr($h, 0, 4))[1]; $type = substr($h, 4, 4);
+            if ($type === 'acTL') { $res = true; break; }
+            if ($type === 'IDAT' || $type === 'IEND') break;
+            if (fseek($fp, $len + 4, SEEK_CUR) !== 0) break;
+        }
+    } elseif (substr($head, 0, 3) === 'GIF') {
+        // 每個影格前面都有一個「繪圖控制」區塊（21 F9 04）；出現兩次以上就是動態 GIF
+        $n = 0; $tail = '';
+        while (!feof($fp)) {
+            $buf = fread($fp, 1048576);
+            if ($buf === false || $buf === '') break;
+            $buf = $tail . $buf;
+            $n += substr_count($buf, "\x21\xF9\x04");
+            if ($n >= 2) { $res = true; break; }
+            $tail = substr($buf, -2);
+        }
+    }
+    fclose($fp);
+    return $res;
+}
+
+/** 以前產生過縮圖的動態圖（縮圖是靜止的），把縮圖拿掉，讓前台改用會動的原圖。回傳處理張數 */
+function drop_animated_thumbs($pdo = null) {
+    if (!$pdo) $pdo = db();
+    $n = 0;
+    foreach ($pdo->query("SELECT id, file, thumb FROM images WHERE thumb <> '' AND (file LIKE '%.png' OR file LIKE '%.gif')")->fetchAll() as $r) {
+        $abs = ROOT . '/' . $r['file'];
+        if (!is_file($abs) || !image_animated($abs)) continue;
+        $pdo->prepare("UPDATE images SET thumb = '' WHERE id = ?")->execute([(int)$r['id']]);
+        $t = ROOT . '/' . $r['thumb'];
+        if ($r['thumb'] !== $r['file'] && preg_match('#_t\.\w+$#', $r['thumb']) && is_file($t)) @unlink($t);
         $n++;
     }
     return $n;

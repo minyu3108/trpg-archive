@@ -96,9 +96,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($step === 'preview' |
 }
 
 $labels = ['new' => '新增', 'update' => '更新', 'same' => '已存在，略過'];
-page_head('整批匯入', ['admin' => true, 'active' => 'import']);
+page_head('匯入', ['admin' => true, 'active' => 'import']);
 ?>
-<h1>整批匯入</h1>
+<h1>匯入</h1>
 <?= import_tabs('chars') ?>
 <?php if ($step === 'preview' && $plan): ?>
   <p>共 <?= count($plan) ?> 行，確認後按「確認新增」。</p>

@@ -54,6 +54,12 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
 <h1>編輯圖片</h1>
 <div class="two-col">
   <div class="preview"><a href="<?= h(img_url($im, false)) ?>" target="_blank" rel="noopener"><img src="<?= h(img_url($im, false)) ?>" alt=""></a>
+    <?php $edShown = editor_url(); ?>
+    <p class="mt"><button type="button" class="btn sm icx" id="openEditor" data-id="<?= (int)$im['id'] ?>" data-src="<?= h(img_url($im, false)) ?>" data-name="<?= h(basename(parse_url($im['file'], PHP_URL_PATH) ?: 'image.png')) ?>" ><?= icon('pen', 15) ?>用編輯器開啟</button>
+      <span class="dim" id="edStatus">編輯完成按「送回網站」，會另存成一張新圖片，原圖不變。</span></p>
+    <details class="mt"><summary class="dim">編輯器網址設定</summary>
+      <p><input id="edUrl" value="<?= h($edShown) ?>" style="width:100%"> <button type="button" class="btn sm" id="edUrlSave">儲存</button></p>
+      <p class="dim">預設是 https://756y.github.io/image-editor/（需是有加上連動功能的版本）。</p></details>
     <p class="dim"><?= $external ? '外部連結（對方網站刪除或連結過期後會看不到）' : '儲存在本機：' . h($im['file']) ?></p>
   </div>
   <div>

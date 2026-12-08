@@ -80,7 +80,7 @@ page_head($c['name'], ['theme' => $pageTheme]);
     <?php if ($c['p_file']): ?>
       <a href="<?= h(asset($c['p_file'])) ?>" data-lb="<?= h(json_encode(['full' => asset($c['p_file']), 'title' => $c['name'], 'kind' => '立繪', 'source' => '', 'chars' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>"><img src="<?= h(asset($c['p_file'])) ?>" alt="<?= h($c['name']) ?>"></a>
     <?php else: ?><span class="ph big"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?>
-    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的">✎ 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景">🖼 背景</button><button type="button" class="pchange" id="stkchange" title="把圖片當小貼紙放在這一頁任何地方">✦ 貼紙</button><button type="button" class="pchange" id="thchange" data-v="<?= h($pageTheme) ?>" title="這一頁的亮暗：跟隨全站／固定淺色／固定深色（各自套用總覽 › 個人化裡那個模式的設定）">◐</button></div><?php endif; ?>
+    <?php if (is_admin()): ?><div class="pbtns"><button type="button" class="pchange" id="pchange" title="從這位角色的圖片中挑一張當立繪，或上傳新的"><?= icon('pen', 15) ?> 立繪</button><button type="button" class="pchange" id="bgchange" title="挑一張圖片當這一頁的背景"><?= icon('images', 15) ?> 背景</button><button type="button" class="pchange" id="stkchange" title="把圖片當小貼紙放在這一頁任何地方"><?= icon('sparkle', 15) ?> 貼紙</button><button type="button" class="pchange" id="thchange" data-v="<?= h($pageTheme) ?>" title="這一頁的亮暗：跟隨全站／固定淺色／固定深色（各自套用總覽 › 個人化裡那個模式的設定）"><?= icon('half', 15) ?></button></div><?php endif; ?>
   </div>
   <div class="info">
     <h1><?= h($c['name']) ?></h1>
@@ -196,7 +196,7 @@ endif; ?>
 <details class="relbox">
   <summary>關係 <small><?= count($coChars) ?></small></summary>
   <p class="pls"><span class="dim">常一起出現</span> <?php foreach ($coChars as $x): ?><a class="pl co" href="<?= h(url('character.php?id=' . (int)$x['id'])) ?>" title="一起出現 <?= (int)$x['n'] ?> 次"><?= h($x['name']) ?><i><?= (int)$x['n'] ?></i></a><?php endforeach; ?>
-    <a class="dim relink" href="<?= h(url('relations.php?c=' . $id)) ?>">✦ 關係圖</a></p>
+    <a class="dim relink" href="<?= h(url('relations.php?c=' . $id)) ?>"><?= icon('sparkle', 14) ?> 關係圖</a></p>
 </details>
 <?php endif; ?>
 <?php if ($prevC): ?>

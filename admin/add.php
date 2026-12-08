@@ -3,12 +3,13 @@ require __DIR__ . '/../inc/boot.php';
 require __DIR__ . '/../inc/images.php';
 require_admin();
 
-page_head('新增圖片', ['admin' => true, 'active' => 'add']);
+page_head('新增圖片', ['admin' => true, 'active' => 'import']);
 ?>
 <div class="head-row">
-  <h1>新增圖片</h1>
+  <h1>匯入</h1>
   <div class="actions"><a class="btn ghost" href="<?= h(url('admin/images.php?c=none')) ?>">整理未標記的圖片 ›</a></div>
 </div>
+<?= import_tabs('add') ?>
 
 <div id="uploader">
   <div class="addgrid">

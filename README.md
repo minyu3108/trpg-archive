@@ -83,7 +83,7 @@
       └─ ……
    ```
 
-   ❌ Windows 解壓縮常多包一層。若變成 `trpg-archive\trpg-archive-main\setup.php`，網站會打不開，請改拿**裡面那一層**。
+   注意：Windows 解壓縮常多包一層。若變成 `trpg-archive\trpg-archive-main\setup.php`，網站會打不開，請改拿**裡面那一層**。
 5. **初始設定**：用瀏覽器開 `http://localhost/trpg-archive/setup.php`。
    - 資料庫帳密：XAMPP 預設使用者 `root`、密碼**留空**，直接按「建立」。
    - 第二步設定你自己的**後台密碼**。

@@ -7,13 +7,13 @@ $admin = is_admin();
 $pendingDates = $admin ? (int)$pdo->query('SELECT COUNT(*) FROM images WHERE taken_src IS NULL')->fetchColumn() : 0;
 
 // 每個劇本／活動底下所有內容的日期。rel＝這個日期是真的（圖片有擷取到日期、影片有拍攝日、故事有寫作日），否則是上傳／建立日的估計
-$sql = "SELECT x.scenario_id AS sid, COALESCE(i.taken_at, i.created_at) AS d, (i.taken_src IS NOT NULL AND i.taken_src <> '' AND i.taken_at IS NOT NULL) AS rel FROM image_scenarios x JOIN images i ON i.id = x.image_id WHERE " . nsfw_cond('i') . "
+$sql = "SELECT x.scenario_id AS sid, COALESCE(i.taken_at, i.created_at) AS d, (i.taken_src IS NOT NULL AND i.taken_src <> '' AND i.taken_at IS NOT NULL) AS rel, i.date_ok AS ok FROM image_scenarios x JOIN images i ON i.id = x.image_id WHERE " . nsfw_cond('i') . "
         UNION ALL
-        SELECT w.scenario_id, COALESCE(v.shot_at, v.created_at), (v.shot_at IS NOT NULL) FROM video_scenarios w JOIN videos v ON v.id = w.video_id
+        SELECT w.scenario_id, COALESCE(v.shot_at, v.created_at), (v.shot_at IS NOT NULL), v.date_ok FROM video_scenarios w JOIN videos v ON v.id = w.video_id
         UNION ALL
-        SELECT y.scenario_id, COALESCE(s.written_at, s.created_at), (s.written_at IS NOT NULL) FROM story_scenarios y JOIN stories s ON s.id = y.story_id";
+        SELECT y.scenario_id, COALESCE(s.written_at, s.created_at), (s.written_at IS NOT NULL), s.date_ok FROM story_scenarios y JOIN stories s ON s.id = y.story_id";
 $per = [];
-foreach ($pdo->query($sql) as $r) $per[(int)$r['sid']][] = [strtotime($r['d']), (int)$r['rel']];
+foreach ($pdo->query($sql) as $r) $per[(int)$r['sid']][] = [strtotime($r['d']), (int)$r['rel'], (int)$r['ok']];
 
 $scAll = [];
 foreach (all_scenarios() as $s) $scAll[(int)$s['id']] = $s;
@@ -28,10 +28,14 @@ $chOpts = [];
 foreach ($pdo->query('SELECT id, name FROM characters ORDER BY sort_order, id')->fetchAll() as $r) if (isset($usedCh[(int)$r['id']])) $chOpts[(int)$r['id']] = $r['name'];
 if (!isset($chOpts[$fc])) $fc = 0;
 
+$charIdByName = [];
+foreach ($pdo->query('SELECT id, name FROM characters') as $r) $charIdByName[(int)$r['id']] = $r['name'];
+
 $entries = [];
 foreach ($per as $sid => $list) {
     if (!isset($scAll[$sid])) continue;
     if ($fc && !in_array($fc, array_map('intval', $scChars[$scAll[$sid]['name']] ?? []), true)) continue;
+    $list = array_filter($list, function ($x) { return !$x[2]; }) ?: $list;   // 後台標了「略過」的內容不算進日期範圍
     $real = array_filter($list, function ($x) { return $x[1]; });
     $use = $real ?: $list;
     $ts = array_map(function ($x) { return $x[0]; }, $use);
@@ -104,7 +108,9 @@ page_head('劇本／活動', ['active' => 'scenarios']);
     if ($m !== $curM): $curM = $m; ?>
   <h2 class="tl-m" id="m<?= h($m) ?>"><?= (int)date('Y', $e['from']) ?> 年 <?= (int)date('n', $e['from']) ?> 月</h2>
 <?php endif;
-    $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']); ?>
+    $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']);
+    $sid0 = (int)$e['id'];
+?>
   <a class="tl-item" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', $e['chars'])) ?>">
     <?php $sid = (int)$e['id']; if (isset($vcov[$sid])): ?><span class="tl-cv vid"><img src="<?= h(youtube_thumb($vcov[$sid])) ?>" alt="" loading="lazy"><i>▶</i></span>
     <?php elseif (isset($icov[$sid])): ?><span class="tl-cv<?= $icov[$sid][0] ? ' nsfw' : '' ?>"><img src="<?= h(asset($icov[$sid][1])) ?>" alt="" loading="lazy"></span>

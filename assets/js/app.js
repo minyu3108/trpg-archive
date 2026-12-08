@@ -926,8 +926,11 @@
     var lbImg = box.querySelector('img');
     var cap = box.querySelector('.lb-cap');
     cap.textContent = '';
-    if (d.title) cap.appendChild(el('span', 't', d.title));
-    if (d.kind) cap.appendChild(el('span', '', '（' + d.kind + '）'));
+    // 第一列：標題・類型・尺寸・NSFW
+    var r1 = el('div', 'lb-r1');
+    if (d.title) r1.appendChild(el('span', 't', d.title));
+    if (d.kind) r1.appendChild(el('span', 'kd', '（' + d.kind + '）'));
+    cap.appendChild(r1);
     var vi = verInfo(tiles[idx]);
     if (vi) {
       var vr = el('div', 'lb-vers');
@@ -950,27 +953,30 @@
     }
     // 圖片實際像素尺寸：載入完成後用圖片自己的大小填入（外部連結的圖也讀得到）
     var sz = el('span', 'sz');
-    cap.appendChild(sz);
+    r1.appendChild(sz);
+    if (d.nsfw) r1.appendChild(el('span', 'nsfw-badge', 'NSFW'));
     var showSize = function () { sz.textContent = lbImg.naturalWidth ? lbImg.naturalWidth + '×' + lbImg.naturalHeight : ''; };
     lbImg.onload = showSize;
     lbImg.src = d.full;
     if (lbImg.complete) showSize();
+    // 標籤列：角色・作者・劇本／活動
+    var r2 = el('div', 'lb-r2');
     (d.chars || []).forEach(function (c) {
       var a = el('a', '', c.name);
       a.href = APP.base + 'character.php?id=' + c.id;
-      cap.appendChild(a);
+      r2.appendChild(a);
     });
     String(d.author || '').split('、').filter(Boolean).forEach(function (name) {   // 多位作者各自一個連結
       var au = el('a', 'au-tag', '✎ ' + name);
       au.href = APP.base + 'gallery.php?au=' + encodeURIComponent(name);
-      cap.appendChild(au);
+      r2.appendChild(au);
     });
-    if (d.nsfw) cap.appendChild(el('span', 'nsfw-badge', 'NSFW'));
     (d.sc || []).forEach(function (s) {
       var a = el('a', 'sc-tag', '# ' + s.name);
       a.href = APP.base + 'scenario.php?id=' + s.id;
-      cap.appendChild(a);
+      r2.appendChild(a);
     });
+    if (r2.childNodes.length) cap.appendChild(r2);
     var tail = el('div', 'lb-tools');
     function tool(cls, label, icon) { var a = el('a', 'lbt ' + cls); a.title = label; a.setAttribute('aria-label', label); a.innerHTML = ICON[icon]; tail.appendChild(a); return a; }
     var o = tool('', '開啟原圖（新分頁）', 'full'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
@@ -980,7 +986,6 @@
     dl.setAttribute('download', String(d.title || 'image').replace(/[\\/:*?"<>|]+/g, '_') + (ext ? '.' + ext : ''));
     if (d.source) { var s = tool('', '來源網頁', 'link'); s.href = d.source; s.target = '_blank'; s.rel = 'noopener noreferrer'; }
     if (APP.admin && d.id) { var ed = tool('', '完整編輯頁', 'sliders'); ed.href = APP.base + 'admin/image.php?id=' + d.id; }
-    var hint = el('span', 'lbt zhint'); hint.title = '滾輪縮放・放大後拖曳平移・雙擊還原'; hint.innerHTML = ICON.info; tail.appendChild(hint);
     cap.appendChild(tail);
     var multi = tiles.length > 1;
     box.querySelector('.lb-prev').hidden = !multi;
@@ -1018,4 +1023,81 @@
       show(Math.min(idx, tiles.length - 1));
     }
   };
+})();
+
+/* 載入比較久的頁面（重複圖片要逐張比對）：一點下去就先顯示「處理中」，避免以為按鈕沒反應 */
+(function () {
+  var SLOW = 'duplicates.php';
+  var bar = null;
+  function busy(msg) {
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.className = 'busybar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<i></i><span></span>';
+    bar.lastChild.textContent = msg;
+    document.body.appendChild(bar);
+    document.documentElement.classList.add('is-busy');
+  }
+  function clear() {
+    if (bar) { bar.remove(); bar = null; }
+    document.documentElement.classList.remove('is-busy');
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || (a.target && a.target !== '_self')) return;
+    if (a.href.indexOf(SLOW) < 0 || a.href.indexOf('#') >= 0 && a.pathname === location.pathname && !a.search) return;
+    busy('正在比對重複圖片，請稍候…');
+  });
+  // 重複圖片頁上的篩選（嚴格度、已標示不是重複）
+  document.addEventListener('submit', function (e) {
+    if (location.pathname.indexOf(SLOW) >= 0 && !e.defaultPrevented) busy('正在重新比對，請稍候…');
+  });
+  document.addEventListener('change', function (e) {
+    if (location.pathname.indexOf(SLOW) >= 0 && e.target && e.target.matches && e.target.matches('[data-autosubmit]')) busy('正在重新比對，請稍候…');
+  });
+  window.addEventListener('pageshow', clear);   // 按「上一頁」回來時不要卡著
+})();
+
+/* 日期欄：改成可以直接打字的格式（YYYY-MM-DD）。打完 4 位數年份會自動接「-」並跳到月份，月份、日期同理；旁邊的小按鈕可以開日曆選 */
+(function () {
+  function fmt(digits, keepTail) {
+    var y = digits.slice(0, 4), m = digits.slice(4, 6), d = digits.slice(6, 8), out = y;
+    if (digits.length > 4 || (keepTail && digits.length === 4)) out += '-' + m;
+    if (digits.length > 6 || (keepTail && digits.length === 6)) out += '-' + d;
+    return out;
+  }
+  function enhance(inp) {
+    if (inp.getAttribute('data-df')) return;
+    inp.setAttribute('data-df', '1');
+    var val = inp.value;
+    inp.type = 'text'; inp.value = val; inp.removeAttribute('min'); inp.removeAttribute('max');
+    inp.maxLength = 10; inp.placeholder = 'YYYY-MM-DD'; inp.setAttribute('inputmode', 'numeric'); inp.autocomplete = 'off';
+    if (!inp.style.width && !inp.className) inp.style.width = '9.5em';
+    inp.addEventListener('input', function (e) {
+      var del = e.inputType && e.inputType.indexOf('delete') === 0;
+      var digits = inp.value.replace(/\D/g, '').slice(0, 8);
+      inp.value = fmt(digits, !del);
+    });
+    var pick = document.createElement('input');
+    pick.type = 'date'; pick.setAttribute('data-df', 'pick'); pick.tabIndex = -1; pick.setAttribute('aria-hidden', 'true');
+    pick.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none;border:0;padding:0';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'dfbtn'; btn.title = '用日曆選'; btn.setAttribute('aria-label', '用日曆選日期');
+    btn.innerHTML = '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>';
+    btn.addEventListener('click', function () {
+      pick.value = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : '';
+      try { pick.showPicker(); } catch (e) { pick.focus(); pick.click(); }
+    });
+    pick.addEventListener('change', function () {
+      inp.value = pick.value;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    inp.after(btn); btn.after(pick);
+  }
+  function scan(root) { [].forEach.call((root || document).querySelectorAll('input[type=date]:not([data-df])'), enhance); }
+  scan();
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('input[type=date]')) enhance(n); else scan(n); } }); });
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();

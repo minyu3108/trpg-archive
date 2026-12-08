@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.22.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.23.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
@@ -224,6 +224,11 @@ function month_counts(array $rows, callable $dateOf) {
     foreach ($rows as $r) { $k = substr((string)$dateOf($r), 0, 7); $n[$k] = ($n[$k] ?? 0) + 1; }
     return $n;
 }
+/** 圖片編輯器的網址（後台圖片頁可以改；沒設定就用預設） */
+function editor_url() {
+    $u = trim((string)setting('editor_url', ''));
+    return $u !== '' ? $u : 'https://756y.github.io/image-editor/';
+}
 function set_setting($k, $v) {
     db()->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')->execute([$k, $v]);
 }
@@ -263,8 +268,8 @@ function page_head($title, $opt = []) {
     if ($admin) {
         $sep = '<span class="sep"></span>';
         echo $nav('dash', 'admin/', '總覽') . $sep
-            . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $sep
-            . $nav('add', 'admin/add.php', '＋新增圖片') . $nav('import', 'admin/import.php', '＋整批匯入') . $sep
+            . $nav('chars', 'admin/characters.php', '角色') . $nav('images', 'admin/images.php', '圖片') . $nav('stories', 'admin/stories.php', '故事') . $nav('videos', 'admin/videos.php', '影片') . $nav('bgm', 'admin/bgm.php', 'BGM') . $nav('scenarios', 'admin/scenarios.php', '劇本／活動') . $sep
+            . $nav('import', 'admin/add.php', '＋匯入') . $sep
             . $nav('dups', 'admin/duplicates.php', '重複圖片') . $nav('links', 'admin/links.php', '常用網站');
         $np = empty($_SESSION['admin']) && is_admin();   // 免密碼模式：沒有登入這回事，不顯示登出
         $right = '<a href="' . h(url('')) . '">回前台</a>'
@@ -274,7 +279,7 @@ function page_head($title, $opt = []) {
         $right = is_admin() ? '<a href="' . h(url('admin/')) . '">後台</a>' : '<a href="' . h(url('login.php')) . '">登入</a>';
     }
     // 右側固定區：回前台／登出（前台是 後台／登入）和亮暗切換，不會被擠到第二行
-    echo '</nav><nav class="navr">' . $right . '<button type="button" class="themebtn" id="themeBtn" title="切換亮／暗模式" aria-label="切換亮／暗模式">◐</button></nav></div></header><main class="wrap">' . flash_html();
+    echo '</nav><nav class="navr">' . $right . '<button type="button" class="themebtn" id="themeBtn" title="切換亮／暗模式" aria-label="切換亮／暗模式"><span class="tmoon">' . icon('moon', 18) . '</span><span class="tsun">' . icon('sun', 18) . '</span></button></nav></div></header><main class="wrap">' . flash_html();
 }
 /** NSFW 篩選條件（目前不隱藏任何圖片，NSFW 只靠縮圖模糊）。$alias 是 images 資料表的別名 */
 function nsfw_cond($alias) {
@@ -283,7 +288,7 @@ function nsfw_cond($alias) {
 
 function page_foot($scripts = []) {
     echo '</main>';
-    echo '<script>window.APP=' . json_encode(['base' => base_url(), 'csrf' => csrf_token(), 'admin' => is_admin(), 'kinds' => KINDS], JSON_UNESCAPED_UNICODE) . ';</script>';
+    echo '<script>window.APP=' . json_encode(['base' => base_url(), 'csrf' => csrf_token(), 'admin' => is_admin(), 'kinds' => KINDS, 'editor' => editor_url()], JSON_UNESCAPED_UNICODE) . ';</script>';
     // 自動備份：登入狀態下打開網站，到期了就在背景備份一次（頁面載入完成後才送出，不會拖慢畫面）
     if (is_admin() && !defined('SETUP_PAGE')) {
         require_once __DIR__ . '/autobk.php';
@@ -292,7 +297,7 @@ function page_foot($scripts = []) {
     // 登入狀態下，前台頁面也載入快速編輯所需的資料與腳本
     if (is_admin() && (empty($GLOBALS['admin_page']) || defined('ADMIN_VIEW'))) {
         echo chars_for_js();
-        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/bglayers.js', 'assets/js/authorpick.js', 'assets/js/quick.js'], $scripts);
+        $scripts = array_merge(['assets/js/admin.js', 'assets/js/bgadjust.js', 'assets/js/bglayers.js', 'assets/js/authorpick.js', 'assets/js/editorlink.js', 'assets/js/quick.js'], $scripts);
     }
     echo '<script src="' . h(url('assets/js/app.js')) . '?v=' . asset_v('assets/js/app.js') . '"></script>';
     foreach ($scripts as $s) {
@@ -333,12 +338,12 @@ function pager($total, $page, $per, $query = []) {
     return $o . '</nav>';
 }
 
-/** 整批匯入頁上方的切換 */
+/** ＋匯入頁上方的切換 */
 function import_tabs($active) {
     $t = function ($key, $href, $label) use ($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
-    return '<div class="tabs">' . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . $t('bgm', 'admin/import_bgm.php', '整批新增 BGM') . $t('videos', 'admin/import_videos.php', '整批新增影片') . '</div>';
+    return '<div class="tabs">' . $t('add', 'admin/add.php', '新增圖片') . $t('chars', 'admin/import.php', '整批新增角色') . $t('stories', 'admin/import_stories.php', '整批新增故事') . $t('bgm', 'admin/import_bgm.php', '整批新增 BGM') . $t('videos', 'admin/import_videos.php', '整批新增影片') . '</div>';
 }
 
 /** 總覽區上方的分頁（一排）：總覽｜匯出、匯入、自動備份｜登入密碼 */

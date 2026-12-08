@@ -86,5 +86,5 @@ page_head('', ['active' => 'home']);
 </div>
 <p class="empty" id="noHit" hidden>沒有符合的角色。</p>
 <?php endif; ?>
-<p class="egg"><a href="<?= h(url('relations.php')) ?>" title="角色關係圖">✦</a></p>
+<p class="egg"><a href="<?= h(url('relations.php')) ?>" title="角色關係圖"><?= icon('sparkle', 14) ?></a></p>
 <?php page_foot(); ?>

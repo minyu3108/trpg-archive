@@ -28,6 +28,26 @@ try {
             if ($id && isset($_POST['variant']) && trim((string)$_POST['variant']) !== '') db()->prepare('UPDATE images SET variant = ? WHERE id = ?')->execute([mb_substr(trim((string)$_POST['variant']), 0, 60), $id]);   // 立繪差分的版本
             if ($id) { auto_portrait($id, $kind, $chars); if ($sc) tag_scenarios([$id], $sc, 'add'); if ($nsfwIn || $authorIn !== '') set_image_meta([$id], $nsfwIn ? 1 : null, $authorIn !== '' ? $authorIn : null); }
             json_out($err ? ['ok' => false, 'msg' => $err] : ['ok' => true, 'id' => $id, 'det' => $det, 'dup' => last_ingest_dup()]);
+        case 'editor_url':    // 圖片編輯器的網址（空白＝用預設的 GitHub 網址）
+            $u = trim((string)($_POST['url'] ?? ''));
+            if ($u !== '' && !preg_match('#^(https?://\S+|[\w./\-]+)$#i', $u)) json_out(['ok' => false, 'msg' => '網址格式不正確']);
+            set_setting('editor_url', mb_substr($u, 0, 300));
+            json_out(['ok' => true]);
+        case 'editor_save':   // 編輯器送回來的圖：另存成新圖片，沿用原圖的角色、劇本、類型、作者、日期
+            $from = (int)($_POST['from'] ?? 0);
+            $st = db()->prepare('SELECT * FROM images WHERE id = ?'); $st->execute([$from]);
+            $src = $st->fetch();
+            if (!$src) json_out(['ok' => false, 'msg' => '找不到原本的圖片']);
+            $rows = [$src]; attach_chars($rows); attach_scenarios($rows); $src = $rows[0];
+            $cids = array_map(function ($x) { return (int)$x['id']; }, $src['chars']);
+            list($nid, $err) = ingest_upload($_FILES['file'] ?? [], $src['kind'], $cids, mb_substr($src['title'], 0, 180) . '（編輯）', (int)round(microtime(true) * 1000));
+            if (!$nid) json_out(['ok' => false, 'msg' => $err ?: '儲存失敗']);
+            $scn = implode('、', sc_names($src['sc']));
+            if ($scn !== '') tag_scenarios([$nid], $scn, 'add');
+            if ($src['nsfw'] || $src['author'] !== '') set_image_meta([$nid], $src['nsfw'] ? 1 : null, $src['author'] !== '' ? $src['author'] : null);
+            db()->prepare('UPDATE images SET note = ? WHERE id = ?')->execute(['用編輯器編輯自 #' . $from, $nid]);
+            if ($src['taken_at']) db()->prepare('UPDATE images SET taken_at = ?, taken_src = ? WHERE id = ?')->execute([$src['taken_at'], $src['taken_src'], $nid]);
+            json_out(['ok' => true, 'id' => $nid, 'url' => url('admin/image.php?id=' . $nid)]);
         case 'add_url':
             $det = [];
             if (!empty($_POST['detect'])) {
@@ -72,6 +92,31 @@ try {
         case 'yt_date':       // 影片表單貼上網址後，先把發布日帶進日期欄
             $yid = youtube_id((string)($_POST['url'] ?? ''));
             json_out(['ok' => true, 'date' => $yid ? youtube_publish_date($yid) : '']);
+        case 'scenario_ignore_span':   // 劇本／活動：日期範圍本來就很大，不要標「日期差很多」
+            $sid = (int)($_POST['id'] ?? 0);
+            if (!$sid) json_out(['ok' => false, 'msg' => '找不到這個劇本']);
+            db()->prepare('UPDATE scenarios SET ignore_span = ? WHERE id = ?')->execute([!empty($_POST['on']) ? 1 : 0, $sid]);
+            json_out(['ok' => true]);
+        case 'item_date_ok':   // 單筆內容的日期是故意的，不要標成可疑
+            $type = (string)($_POST['type'] ?? ''); $iid = (int)($_POST['id'] ?? 0);
+            $tbl = ['image' => 'images', 'video' => 'videos', 'story' => 'stories'][$type] ?? '';
+            if (!$iid || $tbl === '') json_out(['ok' => false, 'msg' => '找不到這筆內容']);
+            db()->prepare("UPDATE $tbl SET date_ok = ? WHERE id = ?")->execute([!empty($_POST['on']) ? 1 : 0, $iid]);
+            json_out(['ok' => true]);
+        case 'item_date':     // 時間軸：快速改一筆內容（圖片／影片／故事）的日期；空白＝回到自動
+            $type = (string)($_POST['type'] ?? ''); $iid = (int)($_POST['id'] ?? 0);
+            $dv = trim((string)($_POST['date'] ?? ''));
+            if (!$iid || !in_array($type, ['image', 'video', 'story'], true)) json_out(['ok' => false, 'msg' => '找不到這筆內容']);
+            if ($dv !== '' && !(preg_match('/^\d{4}-\d{2}-\d{2}$/', $dv) && checkdate((int)substr($dv, 5, 2), (int)substr($dv, 8, 2), (int)substr($dv, 0, 4)))) json_out(['ok' => false, 'msg' => '日期格式不對']);
+            if ($type === 'image') {
+                if ($dv === '') db()->prepare("UPDATE images SET taken_at = NULL, taken_src = '' WHERE id = ?")->execute([$iid]);
+                else db()->prepare("UPDATE images SET taken_at = ?, taken_src = 'manual' WHERE id = ?")->execute([$dv . ' 00:00:00', $iid]);
+            } elseif ($type === 'video') {
+                db()->prepare('UPDATE videos SET shot_at = ? WHERE id = ?')->execute([$dv === '' ? null : $dv, $iid]);
+            } else {
+                db()->prepare('UPDATE stories SET written_at = ? WHERE id = ?')->execute([$dv === '' ? null : $dv, $iid]);
+            }
+            json_out(['ok' => true]);
         case 'date_scan':     // 補算舊圖的日期（一次一小批）
             list($did, $left, $found) = date_scan_batch(60);
             json_out(['ok' => true, 'done' => $did, 'left' => $left, 'found' => $found]);

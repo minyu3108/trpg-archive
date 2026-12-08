@@ -37,7 +37,7 @@ page_head('角色管理', ['admin' => true, 'active' => 'chars']);
   <h1>角色 <small><?= count($rows) ?> 位</small></h1>
   <div class="actions">
     <button type="button" class="btn ghost" id="bulkToggle">批次選取</button>
-    <a class="btn" href="<?= h(url('admin/import.php')) ?>">整批匯入</a>
+    <a class="btn" href="<?= h(url('admin/import.php')) ?>">匯入</a>
     <a class="btn primary" href="<?= h(url('admin/character.php')) ?>">＋ 新增角色</a>
   </div>
 </div>

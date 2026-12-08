@@ -36,7 +36,7 @@ echo $sbg;
   </div>
   <?php if ($s['url'] !== '' || is_admin()): ?><div class="actions cacts">
     <?php if ($s['url'] !== ''): ?><a class="btn primary csheet" href="<?= h($s['url']) ?>" target="_blank" rel="noopener noreferrer" title="開啟外部連結（新分頁）" aria-label="開啟外部連結"><?= icon('ext') ?></a><?php endif; ?>
-    <?php if (is_admin()): ?><span class="ibar"><a class="ib" href="<?= h(url('admin/story.php?id=' . $id)) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 17) ?></a><button type="button" class="ib" id="sbgPick" title="故事背景（可疊很多層）" aria-label="故事背景">🖼</button></span><?php endif; ?>
+    <?php if (is_admin()): ?><span class="ibar"><a class="ib" href="<?= h(url('admin/story.php?id=' . $id)) ?>" title="編輯" aria-label="編輯"><?= icon('pen', 17) ?></a><button type="button" class="ib" id="sbgPick" title="故事背景（可疊很多層）" aria-label="故事背景"><?= icon('images', 17) ?></button></span><?php endif; ?>
   </div><?php endif; ?>
   <?php if (trim((string)$s['summary']) !== ''): ?><div class="note"><?= nl2br(h($s['summary'])) ?></div><?php endif; ?>
   <?php if ($bodyHtml !== ''): ?>

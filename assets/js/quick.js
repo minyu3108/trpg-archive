@@ -4,6 +4,16 @@
   var K = window.AdminKit;
   if (!K) return;
   var el = K.el, post = K.post;
+  // 小圖示（和 PHP 的 icon() 同一套線條風格）
+  var ICONS = {
+    half: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+    pin: '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v8"/>'
+  };
+  function svgIcon(name, size) {
+    return '<svg class="ic" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  }
   var CHARS = window.CHARS || [], PLAYERS = window.PLAYERS || [], SCENARIOS = window.SCENARIOS || [], AUTHORS = window.AUTHORS || [];
   if (!document.getElementById('aList')) {
     var adl = el('datalist'); adl.id = 'aList';
@@ -197,7 +207,8 @@
         var nm = el('span', 'stk-nm', (i === 0 ? '最上層' : (i === list.length - 1 ? '最下層' : '第 ' + (i + 1) + ' 層')));
         // 固定／可拖動：點一下切換（固定＝大家看到的位置不動；可拖動＝訪客能拖，重新整理回原位）
         var mvOn = img.getAttribute('data-mv') === '1';
-        var fx = el('button', 'stk-fix' + (mvOn ? '' : ' on'), mvOn ? '可拖動' : '📌 固定'); fx.type = 'button';
+        var fx = el('button', 'stk-fix' + (mvOn ? '' : ' on'), ''); fx.type = 'button';
+        fx.innerHTML = mvOn ? '可拖動' : svgIcon('pin', 14) + ' 固定';
         fx.title = '點一下切換：固定／訪客可拖動';
         fx.onclick = function (e) {
           e.stopPropagation();
@@ -387,8 +398,8 @@
     // 這一頁的亮暗：跟隨全站 → 固定淺色 → 固定深色，存在伺服器，訪客看到的也一樣
     var tbtn = document.getElementById('thchange');
     if (tbtn) {
-      var TH = { '': ['◐', '跟隨全站'], light: ['☀', '固定淺色'], dark: ['☾', '固定深色'] };
-      var show = function () { var v = tbtn.getAttribute('data-v') || ''; tbtn.textContent = TH[v][0] + ' ' + TH[v][1]; };
+      var TH = { '': ['half', '跟隨全站'], light: ['sun', '固定淺色'], dark: ['moon', '固定深色'] };
+      var show = function () { var v = tbtn.getAttribute('data-v') || ''; tbtn.innerHTML = svgIcon(TH[v][0], 15) + ' ' + TH[v][1]; };
       show();
       tbtn.onclick = function () {
         var v = tbtn.getAttribute('data-v') || '', next = v === '' ? 'light' : v === 'light' ? 'dark' : '';
@@ -585,7 +596,21 @@
     var wrap = el('div', 'lb-qe');
     var tgl = el('button', 'btn sm', '快速編輯'); tgl.type = 'button';
     var panel = el('div', 'lb-edit'); panel.hidden = true;
-    wrap.appendChild(tgl); wrap.appendChild(panel);
+    wrap.appendChild(panel);
+    // 按鈕放進最後一列（和開啟原圖、下載等小圖示同一排）
+    var row = cap.querySelector('.lb-tools') || cap;
+    var sep = el('span', 'lbsep'); row.appendChild(sep);
+    row.appendChild(tgl);
+    if (window.TrpgEditor) {
+      var edb = el('button', 'btn sm', '用編輯器編輯'); edb.type = 'button';
+      var est = el('span', 'dim lb-est');
+      edb.onclick = function () {
+        window.TrpgEditor.open({ id: d.id, src: d.full, name: String(d.full || 'image.png').split(/[?#]/)[0].split('/').pop() || 'image.png' },
+          function (t, href) { est.textContent = t; if (href) { est.appendChild(document.createTextNode(' ')); var a = el('a', '', '看新圖片'); a.href = href; est.appendChild(a); } });
+      };
+      row.appendChild(edb);
+      wrap.appendChild(est);
+    }
     cap.appendChild(wrap);
     var built = false;
 

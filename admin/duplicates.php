@@ -4,10 +4,14 @@ require __DIR__ . '/../inc/images.php';
 require_admin();
 
 $pending = (int)db()->query('SELECT COUNT(*) FROM images WHERE sha1 IS NULL')->fetchColumn();
-$mode = (string)($_GET['m'] ?? 'strict');
-$thrMap = ['exact' => 0, 'strict' => 3, 'normal' => 6];
-$madMap = ['exact' => 0, 'strict' => 8, 'normal' => 14];   // 16×16 色塊的平均色差上限（0～255）
+$thrMap = ['exact' => 0, 'strict' => 2, 'normal' => 5];
+$madMap = ['exact' => 0, 'strict' => 5, 'normal' => 11];   // 16×16 色塊的平均色差上限（0～255）
+// 比對嚴格度：選過一次就記住（存在這個瀏覽器的 cookie），下次直接用；網址有 ?m= 時以網址為準並更新記憶
+$mode = (string)($_GET['m'] ?? ($_COOKIE['dupmode'] ?? 'strict'));
 if (!isset($thrMap[$mode])) $mode = 'strict';
+if (isset($_GET['m']) && $_GET['m'] === $mode && (($_COOKIE['dupmode'] ?? '') !== $mode)) {
+    setcookie('dupmode', $mode, time() + 86400 * 365, '/');
+}
 $showIg = (($_GET['show'] ?? '') === 'ignored');
 $groups = ($pending || $showIg) ? [] : find_dup_groups($thrMap[$mode], $madMap[$mode]);
 
@@ -80,9 +84,30 @@ page_head('重複圖片', ['admin' => true, 'active' => 'dups']);
 <?php if (!function_exists('imagecreatefromstring')): ?>
 <div class="card" style="padding:12px 16px;margin-bottom:12px"><b>這台 PHP 沒有啟用 GD 圖片擴充，所以算不出外觀指紋，只能找到「檔案完全相同」的圖。</b><br>
   <span class="muted">到 XAMPP 的 php.ini（控制面板 Apache → Config → PHP (php.ini)）把 <code>;extension=gd</code> 前面的分號拿掉，存檔後重啟 Apache，再回到這頁。</span></div>
-<?php elseif ((int)$st['ph'] < (int)$st['n']): ?>
-<div class="card" style="padding:12px 16px;margin-bottom:12px">有 <?= (int)$st['n'] - (int)$st['ph'] ?> 張圖片沒有外觀指紋，「外觀相似」比對看不到它們。
-  <button type="button" class="btn sm primary" id="resetFp">重新計算外觀指紋</button> <span class="muted" id="resetMsg"></span></div>
+<?php elseif ((int)$st['ph'] < (int)$st['n']):
+  // 沒有外觀指紋的圖：分成「PHP 本來就解不開」（動態 WebP、尺寸太大）和「原因不明」
+  $noFp = db()->query("SELECT id, file, title FROM images WHERE phash IS NULL OR phash = '' ORDER BY id")->fetchAll();
+  $why = []; $unknown = 0;
+  foreach ($noFp as $r) {
+      $abs = ROOT . '/' . $r['file'];
+      $reason = '';
+      if (is_local_rel($r['file']) && is_file($abs)) {
+          $inf = @getimagesize($abs);
+          if ($inf && (int)$inf[2] === IMAGETYPE_WEBP && webp_animated($abs)) $reason = '動態 WebP';
+          elseif ($inf && !gd_can_decode($inf, $abs)) $reason = '尺寸太大';
+      } else $reason = '外部連結';
+      if ($reason === '') $unknown++;
+      $why[] = ['id' => (int)$r['id'], 'title' => (string)$r['title'], 'why' => $reason];
+  }
+?>
+<p class="muted" id="fpNoteMini" style="font-size:13px;margin:0 0 10px" hidden>有 <?= count($why) ?> 張圖片沒有外觀指紋（提示已隱藏）　<a href="#" id="fpNoteShow">顯示</a></p>
+<div class="card" id="fpNote" data-n="<?= count($why) ?>" style="padding:12px 16px;margin-bottom:12px">有 <?= count($why) ?> 張圖片沒有外觀指紋，「外觀相似」比對看不到它們（「檔案完全相同」的比對還是看得到）。
+  <ul style="margin:6px 0 0;padding-left:20px;font-size:13px">
+  <?php foreach ($why as $w): ?>
+    <li><a href="<?= h(url('admin/image.php?id=' . $w['id'])) ?>" target="_blank">#<?= $w['id'] ?> <?= h($w['title']) ?></a>　<span class="muted"><?= $w['why'] !== '' ? h($w['why']) . '：PHP 的 GD 解不開，所以算不出來，屬正常' : '原因不明，可以試試重新計算' ?></span></li>
+  <?php endforeach; ?>
+  </ul>
+  <div style="margin-top:8px"><?php if ($unknown): ?><button type="button" class="btn sm primary" id="resetFp">重新計算外觀指紋</button> <span class="muted" id="resetMsg"></span> <?php endif; ?><button type="button" class="btn sm ghost" id="fpNoteHide">隱藏這個提示</button></div></div>
 <?php endif; ?>
 <p class="muted" style="font-size:13px">每組預設保留像素最多的一張（同樣就看檔案大小、再看較舊的）；合併時會把其他張的角色、劇本、作者、NSFW 標籤併進保留的那張，立繪也會改指向它，其餘刪除。</p>
 
@@ -147,6 +172,17 @@ page_head('重複圖片', ['admin' => true, 'active' => 'dups']);
     fd.append('csrf', APP.csrf);
     return fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); });
   }
+  // 「沒有外觀指紋」提示：可以隱藏（記在這個瀏覽器）；之後如果又多出沒指紋的圖，會再顯示
+  (function () {
+    var box = document.getElementById('fpNote'), mini = document.getElementById('fpNoteMini');
+    if (!box || !mini) return;
+    var KEY = 'hideNoFp', n = parseInt(box.getAttribute('data-n'), 10) || 0, saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) { /* 忽略 */ }
+    function hideIt(h) { box.hidden = h; mini.hidden = !h; }
+    if (saved !== null && n <= parseInt(saved, 10)) hideIt(true);
+    document.getElementById('fpNoteHide').onclick = function () { try { localStorage.setItem(KEY, String(n)); } catch (e) { /* 忽略 */ } hideIt(true); };
+    document.getElementById('fpNoteShow').onclick = function (e) { e.preventDefault(); try { localStorage.removeItem(KEY); } catch (er) { /* 忽略 */ } hideIt(false); };
+  })();
   var rf = document.getElementById('resetFp');
   if (rf) rf.onclick = function () {
     rf.disabled = true;

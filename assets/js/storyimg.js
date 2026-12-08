@@ -42,11 +42,11 @@
   function btn(text, cls, fn, title) { var b = el('button', 'btn sm ' + (cls || ''), text); b.type = 'button'; b.onclick = fn; if (title) b.title = title; return b; }
 
   function render() {
-    // 1. 背景：可以疊很多層，到故事頁用 🖼 編輯（這裡只放連結）
+    // 1. 背景：可以疊很多層，到故事頁用右上角的背景鈕編輯（這裡只放連結）
     bgHost.innerHTML = '';
     var bar = el('div', 'sim-bgrow'), ctl = el('div', 'simctl');
     if (storyUrl) { var a = el('a', 'btn sm', '到故事頁編輯背景 ↗'); a.href = storyUrl + '#bgadj'; a.target = '_blank'; a.title = '在故事頁新增、排序、調整每一層背景'; ctl.appendChild(a); }
-    else ctl.appendChild(el('span', 'dim', '儲存後可以到故事頁按 🖼 編輯背景'));
+    else ctl.appendChild(el('span', 'dim', '儲存後可以到故事頁，按右上角的背景鈕編輯背景'));
     bar.appendChild(ctl); bgHost.appendChild(bar);
 
     // 2. 上方／右側
