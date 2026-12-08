@@ -136,6 +136,24 @@
     handle(e.data);
   });
 
+  /* ---------- 圖片編輯器連動 ----------
+   * 網站整個重新整理後，編輯器原本記著的「開啟它的頁面」已經不存在，
+   * 所以編輯器會改找名為 trpg-shell 的這個外殼視窗，這裡再把圖片轉給 iframe 裡的頁面處理。 */
+  window.name = 'trpg-shell';
+  var edWin = null, edOrigin = '';
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || typeof d.type !== 'string' || d.type.indexOf('trpg-') !== 0) return;
+    if (e.source === view.contentWindow) {   // 頁面的回覆 → 轉給編輯器
+      if (d.type === 'trpg-reply' && edWin) { try { edWin.postMessage(d.msg, edOrigin); } catch (x) { /* 忽略 */ } }
+      return;
+    }
+    if (d.type === 'trpg-result' && e.origin !== location.origin) {   // 編輯器送回的圖 → 轉給頁面（頁面會檢查來源是不是設定的編輯器）
+      edWin = e.source; edOrigin = e.origin;
+      try { view.contentWindow.postMessage({ type: 'trpg-result', relay: 1, eo: e.origin, blob: d.blob, name: d.name, w: d.w, h: d.h }, location.origin); } catch (x) { /* 忽略 */ }
+    }
+  });
+
   var IC = {"play": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M8 5v14l11-7z\"/></svg>", "pause": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M6 5h4v14H6zM14 5h4v14h-4z\"/></svg>", "prev": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M6 5h2v14H6zM20 5v14L9 12z\"/></svg>", "next": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M16 5h2v14h-2zM4 5v14l11-7z\"/></svg>", "shuffle": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5\"/></svg>", "repeat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3\"/></svg>", "repeat1": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3M11 10l1.5-1v6\"/></svg>", "trash": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14\"/></svg>", "up": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 15l6-6 6 6\"/></svg>", "down": "<svg class=\"ic\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 9l6 6 6-6\"/></svg>"};
   var errMsg = '';
   function render() {

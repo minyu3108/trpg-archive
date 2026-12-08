@@ -97,4 +97,4 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
 <?= scenario_datalist() ?>
 <?= author_datalist() ?>
 <?= chars_for_js() ?>
-<?php page_foot(['assets/js/admin.js', 'assets/js/authorpick.js']); ?>
+<?php page_foot(['assets/js/admin.js', 'assets/js/authorpick.js', 'assets/js/editorlink.js']); ?>

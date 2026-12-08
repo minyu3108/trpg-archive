@@ -3,40 +3,60 @@
 (function () {
   'use strict';
   if (!window.APP || !APP.admin) return;
-  var win = null, edOrigin = '', cur = null, say = function () {};
+  var win = null, cur = null, say = null;
+  var KEY = 'trpg_editor_ref';
+  function edOriginOf() { try { return new URL(/^https?:\/\//i.test(APP.editor) ? APP.editor : APP.base + String(APP.editor).replace(/^\/+/, ''), location.href).origin; } catch (e) { return ''; } }
+  // 換頁後原本的說明位置不見了：改用右下角的小提示
+  function toast(t, href) {
+    var n = document.getElementById('edToast');
+    if (!n) { n = document.createElement('div'); n.id = 'edToast'; n.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:200;background:#222;color:#fff;padding:10px 14px;border-radius:8px;font-size:.9rem;max-width:320px'; document.body.appendChild(n); }
+    n.textContent = t;
+    if (href) { var a = document.createElement('a'); a.href = href; a.textContent = ' 看新圖片'; a.style.color = '#a9d3c4'; n.appendChild(a); }
+    clearTimeout(n._t); n._t = setTimeout(function () { n.remove(); }, 8000);
+  }
+  function out(t, href) { (say || toast)(t, href); }
 
   function open(info, sayFn) {
     var u;
-    cur = info; say = sayFn || function () {};
+    cur = info; say = sayFn || null;
+    try { localStorage.setItem(KEY, String(info.id)); } catch (e) {}
     try { u = new URL(/^https?:\/\//i.test(APP.editor) ? APP.editor : APP.base + String(APP.editor).replace(/^\/+/, ''), location.href); }
-    catch (e) { return say('編輯器網址不正確'); }
-    edOrigin = u.origin;
+    catch (e) { return out('編輯器網址不正確'); }
     win = window.open(u.href, 'trpg-editor');
-    if (!win) return say('瀏覽器擋住了新視窗，請允許本站開啟彈出視窗。');
-    say('等待編輯器載入…');
+    if (!win) return out('瀏覽器擋住了新視窗，請允許本站開啟彈出視窗。');
+    out('等待編輯器載入…');
   }
-  window.TrpgEditor = { open: open };
+  window.TrpgEditor = { open: open, toast: toast };
 
+  // 不綁定特定頁面：換了頁、重新整理後，編輯器再送回來也收得到（原圖編號記在瀏覽器裡）
   window.addEventListener('message', function (e) {
-    if (!win || !cur || e.source !== win || e.origin !== edOrigin) return;
     var d = e.data;
     if (!d || typeof d !== 'object') return;
+    // 整個網站重新整理後，編輯器找不到原本的頁面，會改把圖片送到外殼（player.php），由外殼轉進來
+    var viaShell = d.relay === 1 && window.parent !== window && e.source === window.parent && e.origin === location.origin;
+    var eo = viaShell ? d.eo : e.origin;
+    if (eo !== edOriginOf()) return;
+    function reply(m) { try { if (viaShell) window.parent.postMessage({ type: 'trpg-reply', msg: m }, location.origin); else e.source.postMessage(m, e.origin); } catch (x) {} }
     if (d.type === 'trpg-editor-ready') {
-      say('正在把圖片傳給編輯器…');
+      if (!win || !cur || e.source !== win) return;
+      out('正在把圖片傳給編輯器…');
       fetch(cur.src, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('讀取圖片失敗'); return r.blob(); })
-        .then(function (b) { win.postMessage({ type: 'trpg-load', blob: b, name: cur.name }, edOrigin); say('已傳給編輯器：編輯完按「輸出」→「送回網站」。'); })
-        .catch(function (err) { say((err.message || '讀取圖片失敗') + '（外部連結的圖片可能不允許跨網站讀取，需先下載到本機）'); });
+        .then(function (b) { win.postMessage({ type: 'trpg-load', blob: b, name: cur.name }, e.origin); out('已傳給編輯器：編輯完按「輸出」→「送回網站」。'); })
+        .catch(function (err) { out((err.message || '讀取圖片失敗') + '（外部連結的圖片可能不允許跨網站讀取，需先下載到本機）'); });
     } else if (d.type === 'trpg-result' && d.blob instanceof Blob) {
-      say('正在存到網站…');
+      var from = cur ? cur.id : '';
+      try { from = from || localStorage.getItem(KEY) || ''; } catch (x) {}
+      if (!from) return out('找不到原圖編號，請從圖片重新開啟編輯器');
+      out('正在存到網站…');
       var fd = new FormData();
-      fd.append('do', 'editor_save'); fd.append('from', cur.id); fd.append('csrf', APP.csrf);
+      fd.append('do', 'editor_save'); fd.append('from', from); fd.append('csrf', APP.csrf);
       fd.append('file', d.blob, d.name || 'edited.png');
       fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); })
         .then(function (j) {
-          if (!j.ok) { say(j.msg || '存回失敗'); win.postMessage({ type: 'trpg-saved', msg: '存回失敗：' + (j.msg || '') }, edOrigin); return; }
-          say('已另存為新圖片 #' + j.id + '。', j.url);
-          win.postMessage({ type: 'trpg-saved', msg: '已存到網站（新圖片 #' + j.id + '）。' }, edOrigin);
-        }).catch(function () { say('存回失敗（網路或伺服器錯誤）'); });
+          if (!j.ok) { out(j.msg || '存回失敗'); reply({ type: 'trpg-saved', msg: '存回失敗：' + (j.msg || '') }); return; }
+          out('已另存為新圖片 #' + j.id + '。', j.url);
+          reply({ type: 'trpg-saved', msg: '已存到網站（新圖片 #' + j.id + '）。' });
+        }).catch(function () { out('存回失敗（網路或伺服器錯誤）'); });
     }
   });
 

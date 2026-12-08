@@ -606,7 +606,7 @@
       var est = el('span', 'dim lb-est');
       edb.onclick = function () {
         window.TrpgEditor.open({ id: d.id, src: d.full, name: String(d.full || 'image.png').split(/[?#]/)[0].split('/').pop() || 'image.png' },
-          function (t, href) { est.textContent = t; if (href) { est.appendChild(document.createTextNode(' ')); var a = el('a', '', '看新圖片'); a.href = href; est.appendChild(a); } });
+          function (t, href) { if (!est.isConnected) return window.TrpgEditor.toast(t, href); est.textContent = t; if (href) { est.appendChild(document.createTextNode(' ')); var a = el('a', '', '看新圖片'); a.href = href; est.appendChild(a); } });
       };
       row.appendChild(edb);
       wrap.appendChild(est);
