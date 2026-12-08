@@ -148,9 +148,9 @@
       if (d.type === 'trpg-reply' && edWin) { try { edWin.postMessage(d.msg, edOrigin); } catch (x) { /* 忽略 */ } }
       return;
     }
-    if (d.type === 'trpg-result' && e.origin !== location.origin) {   // 編輯器送回的圖 → 轉給頁面（頁面會檢查來源是不是設定的編輯器）
+    if ((d.type === 'trpg-result' || d.type === 'trpg-editor-ready') && e.origin !== location.origin) {   // 編輯器的訊息（就緒／送回的圖）→ 轉給頁面（頁面會檢查來源是不是設定的編輯器）
       edWin = e.source; edOrigin = e.origin;
-      try { view.contentWindow.postMessage({ type: 'trpg-result', relay: 1, eo: e.origin, blob: d.blob, name: d.name, w: d.w, h: d.h }, location.origin); } catch (x) { /* 忽略 */ }
+      try { view.contentWindow.postMessage({ type: d.type, relay: 1, eo: e.origin, blob: d.blob, name: d.name, w: d.w, h: d.h }, location.origin); } catch (x) { /* 忽略 */ }
     }
   });
 

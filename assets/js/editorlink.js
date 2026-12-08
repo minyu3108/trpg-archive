@@ -22,7 +22,9 @@
     try { localStorage.setItem(KEY, String(info.id)); } catch (e) {}
     try { u = new URL(/^https?:\/\//i.test(APP.editor) ? APP.editor : APP.base + String(APP.editor).replace(/^\/+/, ''), location.href); }
     catch (e) { return out('編輯器網址不正確'); }
-    win = window.open(u.href, 'trpg-editor');
+    /* 從外殼（player.php）開啟編輯器：編輯器的「開啟者」就是外殼，網站整頁重新整理後它仍然存在，才送得回來。
+       （若由 iframe 裡的頁面直接開啟，網站一重新整理，編輯器就再也找不到網站。） */
+    try { win = (window.parent !== window ? window.parent : window).open(u.href, 'trpg-editor'); } catch (x) { win = window.open(u.href, 'trpg-editor'); }
     if (!win) return out('瀏覽器擋住了新視窗，請允許本站開啟彈出視窗。');
     out('等待編輯器載入…');
   }
@@ -38,10 +40,10 @@
     if (eo !== edOriginOf()) return;
     function reply(m) { try { if (viaShell) window.parent.postMessage({ type: 'trpg-reply', msg: m }, location.origin); else e.source.postMessage(m, e.origin); } catch (x) {} }
     if (d.type === 'trpg-editor-ready') {
-      if (!win || !cur || e.source !== win) return;
+      if (!cur || (!viaShell && (!win || e.source !== win))) return;
       out('正在把圖片傳給編輯器…');
       fetch(cur.src, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('讀取圖片失敗'); return r.blob(); })
-        .then(function (b) { win.postMessage({ type: 'trpg-load', blob: b, name: cur.name }, e.origin); out('已傳給編輯器：編輯完按「輸出」→「送回網站」。'); })
+        .then(function (b) { reply({ type: 'trpg-load', blob: b, name: cur.name }); out('已傳給編輯器：編輯完按「輸出」→「送回網站」。'); })
         .catch(function (err) { out((err.message || '讀取圖片失敗') + '（外部連結的圖片可能不允許跨網站讀取，需先下載到本機）'); });
     } else if (d.type === 'trpg-result' && d.blob instanceof Blob) {
       var from = cur ? cur.id : '';

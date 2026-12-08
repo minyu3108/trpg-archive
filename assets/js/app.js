@@ -1101,3 +1101,28 @@
     ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('input[type=date]')) enhance(n); else scan(n); } }); });
   }).observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+/* 頂端導覽列（與 .tabs 分頁列）：電腦版用滑鼠按住左右拖動，滾輪也可左右捲；拖動後不會誤點到連結 */
+(function () {
+  function setup(el) {
+    var down = false, moved = false, sx = 0, sl = 0;
+    el.addEventListener('mousedown', function (e) {
+      if (e.button !== 0 || el.scrollWidth <= el.clientWidth) return;
+      down = true; moved = false; sx = e.clientX; sl = el.scrollLeft;
+    });
+    window.addEventListener('mousemove', function (e) {
+      if (!down) return;
+      var dx = e.clientX - sx;
+      if (!moved && Math.abs(dx) > 4) { moved = true; el.style.cursor = 'grabbing'; }
+      if (moved) { el.scrollLeft = sl - dx; e.preventDefault(); }
+    });
+    window.addEventListener('mouseup', function () { down = false; el.style.cursor = ''; });
+    el.addEventListener('click', function (e) { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+    el.addEventListener('dragstart', function (e) { e.preventDefault(); });   // 不讓連結被當成「拖出網址」
+    el.addEventListener('wheel', function (e) {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      el.scrollLeft += e.deltaY; e.preventDefault();
+    }, { passive: false });
+  }
+  document.querySelectorAll('.top nav:not(.navr), .tabs').forEach(setup);
+})();
