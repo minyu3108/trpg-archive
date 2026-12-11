@@ -625,7 +625,7 @@
 
   /* ---- 從試算表讀角色名稱與 PL（新增角色表單共用） ----
      貼上／修改網址時，名稱還是空的就自動讀；按鈕則一定會讀，並覆蓋名稱（PL 只在空白時填入）。 */
-  window.AdminKit.bindSheet = function (urlEl, nameEl, plEl, msgEl, btn) {
+  window.AdminKit.bindSheet = function (urlEl, nameEl, plEl, msgEl, btn, ageEl, scEl) {
     var busy = false;
     function run(force) {
       var u = urlEl.value.trim();
@@ -647,7 +647,21 @@
         var got = [];
         if (r.name && (force || nameEl.value.trim() === '')) { nameEl.value = r.name; got.push('名稱「' + r.name + '」'); }
         if (r.pl && plEl.value.trim() === '') { plEl.value = r.pl; got.push('PL「' + r.pl + '」'); }
-        msgEl.textContent = got.length ? '已讀到：' + got.join('、') : '讀到了，但沒有可填入的新內容';
+        if (ageEl && r.age && ageEl.value.trim() === '') { ageEl.value = r.age; got.push('年齡「' + r.age + '」'); }
+        if (scEl && r.sc && r.sc.length) {
+          // 劇本（一行一個，前面可有日期）：只補上還沒列的；已經有的只在沒日期時補日期，名稱和自己改過的都不動
+          var DATE = /^((?:19|20)\d{2}\s*[\/\-.年]\s*\d{1,2}(?:\s*[\/\-.月]\s*\d{1,2}日?)?)[\s｜|:：]+(.+)$/;
+          var lines = scEl.value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean), idx = {}, added = 0, dated = 0;
+          lines.forEach(function (l, i) { var m = DATE.exec(l); idx[(m ? m[2] : l).trim().toLowerCase()] = i; });
+          r.sc.forEach(function (e) {
+            var k = e.name.toLowerCase();
+            if (k in idx) { var i = idx[k]; if (e.date && !DATE.test(lines[i])) { lines[i] = e.date + ' ' + lines[i]; dated++; } }
+            else { lines.push((e.date ? e.date + ' ' : '') + e.name); idx[k] = lines.length - 1; added++; }
+          });
+          if (added || dated) { scEl.value = lines.join('\n'); got.push((added ? '新劇本 ' + added + ' 個' : '') + (added && dated ? '、' : '') + (dated ? '補上日期 ' + dated + ' 個' : '')); }
+        }
+        var tail = (scEl && r.sc_err) ? '（' + r.sc_err + '）' : '';
+        msgEl.textContent = (got.length ? '已讀到：' + got.join('、') : '讀到了，但沒有可填入的新內容') + tail;
       });
     }
     urlEl.addEventListener('change', function () { run(false); });

@@ -42,6 +42,8 @@ page_head('', ['active' => 'home']);
       <option value="imgs">圖片數：多→少</option>
       <option value="recent">最近有新圖</option>
       <option value="newest">最新加入</option>
+      <option value="age">年齡：小→大</option>
+      <option value="agedesc">年齡：大→小</option>
       <option value="name">名稱</option>
       <option value="pl">PL</option>
     </select>
@@ -68,7 +70,7 @@ page_head('', ['active' => 'home']);
     $hasSheet = preg_match('#^https?://#i', $c['sheet_url']);
     $plIds = implode(',', array_map(function ($x) { return $x['id']; }, $c['pl']));
 ?>
-  <article class="card" data-q="<?= h(mb_strtolower($c['name'] . ' ' . $c['name_sub'] . ' ' . implode(' ', pl_names($c['pl'])))) ?>" data-pl="<?= h($plIds) ?>" data-nopic="<?= $pic ? 0 : 1 ?>" data-ord="<?= (int)$c['_ord'] ?>" data-id="<?= (int)$c['id'] ?>" data-imgs="<?= (int)$c['img_count'] ?>" data-last="<?= (int)$c['last_img'] ?>" data-name="<?= h(mb_strtolower($c['name'])) ?>" data-plname="<?= h(mb_strtolower(pl_first($c['pl']))) ?>">
+  <article class="card" data-q="<?= h(mb_strtolower($c['name'] . ' ' . $c['name_sub'] . ' ' . implode(' ', pl_names($c['pl'])))) ?>" data-pl="<?= h($plIds) ?>" data-nopic="<?= $pic ? 0 : 1 ?>" data-ord="<?= (int)$c['_ord'] ?>" data-id="<?= (int)$c['id'] ?>" data-imgs="<?= (int)$c['img_count'] ?>" data-last="<?= (int)$c['last_img'] ?>" data-age="<?= preg_match('/\d{1,4}/', (string)$c['age'], $am) ? (int)$am[0] : '' ?>" data-name="<?= h(mb_strtolower($c['name'])) ?>" data-plname="<?= h(mb_strtolower(pl_first($c['pl']))) ?>">
     <a class="card-main" href="<?= h(url('character.php?id=' . (int)$c['id'])) ?>" title="<?= h($c['name'] . ($c['pl'] ? '（PL：' . pl_first($c['pl']) . '）' : '')) ?>">
       <div class="pic<?= !empty($c['p_nsfw']) ? ' nsfw' : '' ?>"><?php if ($pic): ?><img src="<?= h($pic) ?>" alt="<?= h($c['name']) ?>" loading="lazy"><?php else: ?><span class="ph"><?= h(mb_substr($c['name'], 0, 1)) ?></span><?php endif; ?></div>
       <div class="meta">

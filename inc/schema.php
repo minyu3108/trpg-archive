@@ -1,6 +1,6 @@
 <?php
 /** 資料表定義。boot.php 連線時會檢查版本，舊資料庫會自動補上新資料表。 */
-const SCHEMA_VER = 36;
+const SCHEMA_VER = 38;
 
 function schema_sql() {
     return [
@@ -210,6 +210,17 @@ function schema_sql() {
             CONSTRAINT fk_cs_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE,
             CONSTRAINT fk_cs_image FOREIGN KEY (image_id) REFERENCES images (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        // 版本 37：角色經歷過的劇本（從角色卡試算表讀，也可以手動改）。跟圖片上的劇本標籤共用同一份 scenarios
+        "CREATE TABLE IF NOT EXISTS character_scenarios (
+            character_id INT UNSIGNED NOT NULL,
+            scenario_id INT UNSIGNED NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            played_on DATE NULL DEFAULT NULL,
+            PRIMARY KEY (character_id, scenario_id),
+            KEY idx_cscn_sc (scenario_id),
+            CONSTRAINT fk_cscn_char FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE,
+            CONSTRAINT fk_cscn_sc FOREIGN KEY (scenario_id) REFERENCES scenarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
 
@@ -284,6 +295,10 @@ function run_schema(PDO $pdo) {
         $v = $q->fetchColumn();
         if (is_string($v) && strpos($v, 'material') !== false) $pdo->prepare('UPDATE settings SET v = ? WHERE k = ?')->execute([str_replace('material', 'element,bg', $v), $sk]);
     }
+    // 版本 37：角色年齡（文字，因為卡上可能寫「24」或「不詳」）
+    ensure_column($pdo, 'characters', 'age', "VARCHAR(30) NOT NULL DEFAULT ''");
+    // 版本 38：角色經歷過的劇本的日期（角色卡左側那欄，時間線用）。沒有或讀不出來就是 NULL
+    ensure_column($pdo, 'character_scenarios', 'played_on', 'DATE NULL DEFAULT NULL');
     // 版本 21：檔名可以認出「年月日時分秒」（20260920214009），舊圖片重新從檔名找一次日期（放最後，欄位都補齊了才跑）
     try { require_once __DIR__ . '/dates.php'; date_rescan_names($pdo); } catch (Exception $e) {}
     // 版本 35：APNG、動態 GIF 不再做縮圖（縮圖會變靜止），舊的靜止縮圖拿掉

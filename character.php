@@ -85,14 +85,14 @@ page_head($c['name'], ['theme' => $pageTheme]);
   <div class="info">
     <h1><?= h($c['name']) ?></h1>
     <?php if ($c['name_sub'] !== ''): ?><p class="sub"><?= h($c['name_sub']) ?></p><?php endif; ?>
-    <?php if ($c['pl']): ?><p class="pls"><span class="dim">PL</span> <?php foreach ($c['pl'] as $p): ?><a class="pl" href="<?= h(url('?pl=' . (int)$p['id'])) ?>"><?= h($p['name']) ?></a><?php endforeach; ?></p><?php endif; ?>
+    <?php $ageTxt = trim((string)$c['age']); if ($c['pl'] || $ageTxt !== ''): ?><p class="pls"><?php if ($c['pl']): ?><span class="dim">PL</span> <?php foreach ($c['pl'] as $p): ?><a class="pl" href="<?= h(url('?pl=' . (int)$p['id'])) ?>"><?= h($p['name']) ?></a><?php endforeach; ?><?php endif; ?><?php if ($ageTxt !== ''): ?><?= $c['pl'] ? ' <span class="dim">・</span> ' : '' ?><span class="cage"><?= h($ageTxt) ?></span><?php endif; ?></p><?php endif; ?>
     <?php if ($tl): ?>
     <div class="ctl">
       <div class="ctl-h"><span class="dim">時間軸</span> <small class="dim"><?= count($tl) ?> 個劇本／活動</small> <a class="dim relink" href="<?= h(url('timeline.php?c=' . $id)) ?>">完整時間軸 ›</a></div>
       <ol class="ctl-l">
       <?php foreach ($tl as $e):
           $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']); ?>
-        <li><a href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>"><time class="dim"><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?></time><b><?= h($e['name']) ?></b><span class="dim"><?= (int)$e['n'] ?> 筆</span></a></li>
+        <li><a href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>"><time class="dim"><?php if (!empty($e['undated'])): ?>未註明日期<?php else: ?><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?><?php endif; ?></time><b><?= h($e['name']) ?></b><?php if ((int)$e['n'] > 0): ?><span class="dim"><?= (int)$e['n'] ?> 筆</span><?php endif; ?></a></li>
       <?php endforeach; ?>
       </ol>
     </div>

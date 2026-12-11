@@ -140,7 +140,7 @@ try {
             json_out(['ok' => true]);
         case 'sheet_info':
             list($info, $serr) = sheet_fetch_info((string)($_POST['url'] ?? ''));
-            json_out($info ? ['ok' => true, 'name' => $info['name'], 'pl' => $info['pl']] : ['ok' => false, 'msg' => $serr]);
+            json_out($info ? ['ok' => true, 'name' => $info['name'], 'pl' => $info['pl'], 'age' => $info['age'], 'sc' => $info['sc'], 'sc_err' => $info['sc_err']] : ['ok' => false, 'msg' => $serr]);
         case 'tag_sc':
             $mode = in_array($_POST['mode'] ?? '', ['add', 'remove', 'set'], true) ? $_POST['mode'] : 'add';
             tag_scenarios(ids($_POST['ids'] ?? []), $sc, $mode);

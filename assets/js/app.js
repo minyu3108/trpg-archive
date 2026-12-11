@@ -340,11 +340,18 @@
   if (sortSel && grid) {
     var num = function (el, k) { return parseInt(el.getAttribute('data-' + k), 10) || 0; };
     var str = function (el, k) { return el.getAttribute('data-' + k) || ''; };
+    var ageCmp = function (a, b, dir) {   // 沒有年齡的放最後
+      var x = str(a, 'age'), y = str(b, 'age');
+      if (x === '' || y === '') return x === y ? 0 : (x === '' ? 1 : -1);
+      return (parseInt(x, 10) - parseInt(y, 10)) * dir;
+    };
     var cmps = {
       '': function (a, b) { return num(a, 'ord') - num(b, 'ord'); },
       imgs: function (a, b) { return num(b, 'imgs') - num(a, 'imgs'); },
       recent: function (a, b) { return num(b, 'last') - num(a, 'last'); },
       newest: function (a, b) { return num(b, 'id') - num(a, 'id'); },
+      age: function (a, b) { return ageCmp(a, b, 1); },
+      agedesc: function (a, b) { return ageCmp(a, b, -1); },
       name: function (a, b) { return str(a, 'name').localeCompare(str(b, 'name'), 'zh-Hant'); },
       pl: function (a, b) {
         var x = str(a, 'plname'), y = str(b, 'plname');

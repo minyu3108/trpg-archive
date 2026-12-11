@@ -1447,3 +1447,13 @@ html.is-busy, html.is-busy a, html.is-busy button { cursor: progress; }
 .lb:not(.editing) .lb-cap { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); width: min(900px, calc(100% - 40px)); margin: 0; }
 .lb.editing { padding: 20px; }
 .lb.editing img { max-height: 34vh; }
+
+/* 後台劇本／活動：批次選取（跟角色頁同一套操作） */
+.sc-row { position: relative; }
+.sc-list.bulk .sc-row { padding-left: 40px; }
+.sc-list.bulk .sc-row::before { content: ''; position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border: 2px solid var(--line); border-radius: 4px; background: var(--bg); }
+.sc-list.bulk .sc-row.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.sc-list.bulk .sc-row.sel::before { background: var(--accent); border-color: var(--accent); }
+.sc-list.bulk .sc-row.sel::after { content: '✓'; position: absolute; left: 15px; top: 50%; margin-top: -9px; color: var(--accent-ink, #fff); font-size: 13px; line-height: 18px; }
+.bulkbar input[name=name] { max-width: 260px; }
+.tlp-edit{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}.tlp-edit input{flex:1 1 160px;min-width:0}

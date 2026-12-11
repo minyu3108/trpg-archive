@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '') === 'delete') {
     $id = (int)($_POST['id'] ?? 0);
     db()->prepare('DELETE FROM characters WHERE id = ? AND is_other = 0')->execute([$id]);
+    cleanup_scenarios();   // 只有這位角色用到的劇本一併清掉
     flash('已刪除角色（它的圖片仍保留在圖庫，只是移除了標記）');
     redirect(url('admin/characters.php'));
 }

@@ -11,8 +11,9 @@ if ($id) {
     $c = $st->fetch();
     if (!$c) redirect(url('admin/characters.php'));
 }
-$v = $c ?: ['name' => '', 'name_sub' => '', 'sheet_url' => '', 'note' => '', 'sort_order' => 0];
+$v = $c ?: ['name' => '', 'name_sub' => '', 'sheet_url' => '', 'note' => '', 'sort_order' => 0, 'age' => ''];
 $v['pl'] = '';
+$v['scs'] = $c ? character_scenario_text($id) : '';
 if ($c) { $one = [$c]; attach_players($one); $v['pl'] = pl_first($one[0]['pl']); }
 $err = '';
 $back = back_param();   // 從前台點進來時，存檔後回到原本那一頁
@@ -40,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $v['note'] = (string)($_POST['note'] ?? '');
             $v['sort_order'] = (int)($_POST['sort_order'] ?? 0);
             $v['pl'] = (string)($_POST['pl'] ?? '');
+            $v['age'] = trim((string)($_POST['age'] ?? ''));
+            $v['scs'] = (string)($_POST['scs'] ?? '');
             list($sid, $serr) = save_character($id, $v);
             if ($serr) {
                 $err = $serr;
@@ -92,7 +95,9 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   </div>
   <?php endif; ?>
   <label>角色卡連結（Google 試算表網址）<input name="sheet_url" id="sheetUrl" type="url" value="<?= h($v['sheet_url']) ?>" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead"title="從試算表讀取名稱與 PL">讀取試算表</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
+  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead"title="從試算表讀取名稱、PL、年齡與劇本">讀取試算表</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
+  <label>年齡（選填）<input name="age" id="ageInput" value="<?= h($v['age']) ?>" maxlength="30" placeholder="例如：24"></label>
+  <label>經歷過的劇本（選填，一行一個，前面可以加日期，例如 2024-02-01 深海旅店；有日期的會出現在角色頁的時間線。按上方「讀取試算表」會補上卡片裡的劇本和日期）<textarea name="scs" id="scInput" rows="4" placeholder="一行一個劇本名稱"><?= h($v['scs']) ?></textarea></label>
   <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
   <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
 
@@ -223,5 +228,5 @@ AdminKit.pageDrop('放開就設為立繪', function (files, links) {
       .catch(function () { t.placeholder = '網站名稱（空白會自動抓）'; });
   });
 })();
-AdminKit.bindSheet(document.getElementById('sheetUrl'), document.querySelector('input[name=name]'), document.getElementById('plInput'), document.getElementById('sheetMsg'), document.getElementById('sheetRead'));
+AdminKit.bindSheet(document.getElementById('sheetUrl'), document.querySelector('input[name=name]'), document.getElementById('plInput'), document.getElementById('sheetMsg'), document.getElementById('sheetRead'), document.getElementById('ageInput'), document.getElementById('scInput'));
 </script>

@@ -1,6 +1,6 @@
 <?php
 /**
- * 從 Google 試算表角色卡讀出角色名稱與玩家（PL）。
+ * 從 Google 試算表角色卡讀出角色名稱、玩家（PL）、年齡，以及經歷過的劇本。
  * 只讀「知道連結的任何人可檢視」的試算表，透過 Google 的 gviz CSV 輸出，不需要登入或 API 金鑰。
  */
 
@@ -20,14 +20,15 @@ function sheet_next_value(array $row, $i) {
     return '';
 }
 
-/** 從 CSV 文字找「角色」與「玩家」。回傳 ['name' => ..., 'pl' => ...]（找不到的為空字串） */
+/** 從 CSV 文字找「角色」「玩家」「年齡」。回傳 ['name' => ..., 'pl' => ..., 'age' => ...]（找不到的為空字串） */
 function sheet_extract($csv) {
-    $out = ['name' => '', 'pl' => ''];
+    $out = ['name' => '', 'pl' => '', 'age' => ''];
     $fp = fopen('php://temp', 'r+');
     fwrite($fp, $csv);
     rewind($fp);
     $nameLabels = ['角色', '角色名', '角色名稱', '角色姓名', '姓名', '名字', '調查員姓名', 'name'];
     $plLabels = ['玩家', 'pl', '玩家名', 'player'];
+    $ageLabels = ['年齡', '年龄', '年齢', 'age'];
     $rowNo = 0;
     while (($row = fgetcsv($fp)) !== false && $rowNo < 60) {
         $rowNo++;
@@ -43,8 +44,50 @@ function sheet_extract($csv) {
             if ($out['pl'] === '' && in_array($low, $plLabels, true)) {
                 $out['pl'] = mb_substr(sheet_next_value($row, $i), 0, 100);
             }
+            if ($out['age'] === '' && in_array($low, $ageLabels, true)) {
+                $out['age'] = sheet_age_ok(sheet_next_value($row, $i));
+            }
         }
-        if ($out['name'] !== '' && $out['pl'] !== '') break;
+        if ($out['name'] !== '' && $out['pl'] !== '' && $out['age'] !== '') break;
+    }
+    fclose($fp);
+    return $out;
+}
+
+/** 年齡欄右邊的值：只收「24」「24歲」「不詳」這類。右邊其實是下一個欄位標籤（年齡沒填）時回傳空字串 */
+function sheet_age_ok($v) {
+    $v = trim((string)$v);
+    if (preg_match('/^\d{1,4}\+?\s*歲?$/u', $v)) return preg_replace('/\s+/u', '', $v);
+    if (in_array($v, ['不詳', '不明', '未知', '??', '？？', '?'], true)) return $v;
+    return '';
+}
+
+/**
+ * 經歷過的劇本：從試算表第 $start 列開始，C 欄是劇本名稱、左邊 A 欄是日期，到 C 欄第一個空白格為止。
+ * 要用「匯出 CSV」的內容（列號跟試算表一致）；gviz 的 CSV 會自己猜標題列，列號可能對不上。
+ * 回傳 [['name' => 劇本名稱, 'date' => 'Y-m-d' 或 ''], ...]（同名只留第一個，範例列與預設文字略過）
+ */
+function sheet_scenarios_from_csv($csv, $start = 121, $col = 2, $dateCol = 0) {
+    $out = []; $seen = [];
+    $fp = fopen('php://temp', 'r+');
+    fwrite($fp, $csv);
+    rewind($fp);
+    $no = 0;
+    while (($row = fgetcsv($fp)) !== false) {
+        $no++;
+        if ($no < $start) continue;
+        $t = trim((string)($row[$col] ?? ''));
+        if ($t === '') break;
+        $t = trim(preg_replace('/\s+/u', ' ', $t));
+        $dc = trim((string)($row[$dateCol] ?? ''));
+        if (preg_match('/^例\s*[:：]?/u', $dc)) continue;   // 範本的範例列：日期欄寫著「例:2064.4.1」
+        if (preg_match('/^例\s*[:：]/u', $t) || preg_match('/^(?:none|null|undefined|未命名劇本|劇本名稱?|未設定|無)$/iu', $t)) continue;
+        $t = mb_substr($t, 0, 100);
+        $k = mb_strtolower($t);
+        if (isset($seen[$k])) continue;
+        $seen[$k] = true;
+        $out[] = ['name' => $t, 'date' => parse_play_date((string)($row[$dateCol] ?? ''))];
+        if (count($out) >= 300) break;
     }
     fclose($fp);
     return $out;
@@ -127,7 +170,7 @@ function sheet_fetch_many(array $urls) {
         $p = sheet_parse_url($url);
         if (!$p) { $out[$url] = [null, '不是 Google 試算表網址']; continue; }
         $key = $p[0] . ':' . ($p[1] === null ? '' : $p[1]);
-        if (isset($_SESSION['sheet_cache'][$key])) { $out[$url] = $_SESSION['sheet_cache'][$key]; continue; }
+        if (isset($_SESSION['sheet_cache3'][$key])) { $out[$url] = $_SESSION['sheet_cache3'][$key]; continue; }
         $first = $p[1] !== null ? $p[1] : sheet_hint_get($p[0]);
         $jobs[$url] = ['id' => $p[0], 'key' => $key, 'order' => [$first], 'tried' => [], 'res' => null, 'done' => false, 'login' => false, 'net' => '', 'listed' => false, 'pos' => 0];
     }
@@ -156,6 +199,7 @@ function sheet_fetch_many(array $urls) {
                 $tk = $gid === null ? '_' : $gid; $rk = $url . "\n" . $tk;
                 if (!isset($got[$rk])) continue;
                 list($info, $err, $login) = sheet_read_tab($got[$rk]);
+                if ($info) $info['gid'] = $gid === null ? '' : (string)$gid;
                 if ($login) { $j['login'] = true; $j['done'] = true; break; }
                 if ($err !== '') { $j['net'] = $err; if ($firstRound) { $j['done'] = true; break; } continue; }
                 if ($info && $info['name'] !== '') { $j['res'] = [$info, null]; $j['done'] = true; if ($gid !== null || $j['order'][0] !== null) sheet_hint_set($j['id'], $gid); break; }
@@ -181,6 +225,7 @@ function sheet_fetch_many(array $urls) {
             }
         }
     }
+    $final = [];
     foreach ($jobs as $url => $j) {
         $res = $j['res'];
         if ($res !== null && $res[0]['name'] === '' && $res[0]['pl'] === '') $res = null;
@@ -189,7 +234,27 @@ function sheet_fetch_many(array $urls) {
             elseif ($j['net'] !== '' && count($j['tried']) <= 1) $res = [null, '讀不到這份試算表：' . $j['net'] . '（請確認分享設定是「知道連結的任何人可檢視」）'];
             else $res = [null, '整份試算表裡沒找到「角色」或「玩家」欄位。可以在網址後面加上人物卡分頁的 gid=，或在網址前面自己寫上名稱'];
         }
-        if ($res[0] !== null && isset($_SESSION)) $_SESSION['sheet_cache'][$j['key']] = $res;   // 只快取成功的結果
+        $final[$url] = [$res, $j['id']];
+    }
+    // 經歷過的劇本：找到人物卡的分頁後，再用「匯出 CSV」讀一次（列號才會跟試算表一致）
+    $sreq = [];
+    foreach ($final as $url => $f) {
+        if ($f[0][0] === null) continue;
+        $sreq[$url] = 'https://docs.google.com/spreadsheets/d/' . $f[1] . '/export?format=csv' . ($f[0][0]['gid'] !== '' ? '&gid=' . $f[0][0]['gid'] : '');
+    }
+    $sgot = $sreq ? sheet_http_many($sreq) : [];
+    foreach ($final as $url => $f) {
+        $res = $f[0];
+        if ($res[0] !== null) {
+            $res[0]['sc'] = []; $res[0]['sc_err'] = '';
+            $body = $sgot[$url] ?? null;
+            if (is_array($body)) $res[0]['sc_err'] = '讀不到劇本：' . $body['err'];
+            elseif (!is_string($body)) $res[0]['sc_err'] = '讀不到劇本';
+            elseif (preg_match('/^\s*<(?:!doctype|html)/i', $body)) $res[0]['sc_err'] = '讀不到劇本（匯出被擋下）';
+            else $res[0]['sc'] = sheet_scenarios_from_csv($body);
+        }
+        $key = $jobs[$url]['key'];
+        if ($res[0] !== null && $res[0]['sc_err'] === '' && isset($_SESSION)) $_SESSION['sheet_cache3'][$key] = $res;   // 只快取成功的結果
         $out[$url] = $res;
     }
     return $out;

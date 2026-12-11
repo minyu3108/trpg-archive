@@ -268,6 +268,13 @@ document.getElementById('qsList').addEventListener('click', function (e) {
 
 <h2>備份</h2>
 <p>到<a href="<?= h(url('admin/export.php')) ?>">匯出／回檔</a>下載完整備份，包含資料和圖片。</p>
+
+<h2>相關工具</h2>
+<ul class="tools">
+  <li>立繪差分命名器：<a href="https://minyu3108.github.io/sprite-namer/" target="_blank" rel="noopener">開啟</a>　<a href="https://github.com/minyu3108/sprite-namer" target="_blank" rel="noopener">專案頁面</a></li>
+  <li>圖片編輯器：<a href="https://756y.github.io/image-editor/" target="_blank" rel="noopener">開啟</a>　<a href="https://github.com/756y/image-editor" target="_blank" rel="noopener">專案頁面</a></li>
+  <li>TRPG 角色檔案站（本站）：<a href="https://github.com/minyu3108/trpg-archive" target="_blank" rel="noopener">專案頁面</a></li>
+</ul>
 </div>
 </div>
 <style>.steps li.done, .steps li.done a { text-decoration: line-through; color: var(--dim); }

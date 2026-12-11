@@ -59,7 +59,8 @@ page_head('編輯圖片', ['admin' => true, 'active' => 'images']);
       <span class="dim" id="edStatus">編輯完成按「送回網站」，會另存成一張新圖片，原圖不變。</span></p>
     <details class="mt"><summary class="dim">編輯器網址設定</summary>
       <p><input id="edUrl" value="<?= h($edShown) ?>" style="width:100%"> <button type="button" class="btn sm" id="edUrlSave">儲存</button></p>
-      <p class="dim">預設是 https://756y.github.io/image-editor/（需是有加上連動功能的版本）。</p></details>
+      <p class="dim">預設是 https://756y.github.io/image-editor/（需是有加上連動功能的版本）。</p>
+      <p class="dim">編輯器專案頁面：<a href="https://github.com/756y/image-editor" target="_blank" rel="noopener">github.com/756y/image-editor</a></p></details>
     <p class="dim"><?= $external ? '外部連結（對方網站刪除或連結過期後會看不到）' : '儲存在本機：' . h($im['file']) ?></p>
   </div>
   <div>

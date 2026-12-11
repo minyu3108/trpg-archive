@@ -36,7 +36,26 @@ foreach ($imgs as $im) foreach ($im['chars'] as $c) { $cnt[$c['id']] = ($cnt[$c[
 foreach ($videos as $vv) foreach ($vv['chars'] as $c) { $cnt[$c['id']] = ($cnt[$c['id']] ?? 0) + 1; $nm[$c['id']] = $c['name']; }
 foreach ($stories as $s) foreach ($s['chars'] as $c) { $cnt[$c['id']] = ($cnt[$c['id']] ?? 0) + 1; $nm[$c['id']] = $c['name']; }
 arsort($cnt);
+// 角色卡上寫「經歷過這個劇本」的角色，沒有圖片或故事也列出來（排在最後）
+$pq = db()->prepare('SELECT c.id, c.name FROM character_scenarios x JOIN characters c ON c.id = x.character_id WHERE x.scenario_id = ? AND c.is_other = 0 ORDER BY c.sort_order, c.id');
+$pq->execute([$id]);
+foreach ($pq->fetchAll() as $c) if (!isset($cnt[$c['id']])) { $cnt[$c['id']] = 0; $nm[$c['id']] = $c['name']; }
 $admin = is_admin();
+
+// 管理：改名（新名稱已存在就合併過去）或刪除這個標籤（內容本身不會被刪）
+if ($admin && $_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok()) {
+    $act = (string)($_POST['action'] ?? '');
+    if ($act === 'sc_delete') {
+        delete_scenarios([$id]);
+        flash('已刪除「' . $sc['name'] . '」這個標籤。');
+        redirect(url('timeline.php'));
+    } elseif ($act === 'sc_rename') {
+        $nn = trim((string)($_POST['name'] ?? ''));
+        list($tid, $nm2, $err) = merge_scenarios([$id], $nn);
+        if ($err) flash($err, 'err'); else flash($nm2 ? '已合併到「' . $nn . '」。' : '已改名為「' . $nn . '」。');
+        redirect(url('scenario.php?id=' . (int)($tid ?: $id)));
+    }
+}
 
 page_head($sc['name'], ['active' => 'scenarios']);
 ?>
@@ -45,6 +64,15 @@ page_head($sc['name'], ['active' => 'scenarios']);
   <h1># <?= h($sc['name']) ?> <small><?= count($stories) ?> 則故事・<?= count($videos) ?> 部影片・<?= (int)$nImg ?> 張圖片</small></h1>
   <div class="actions"><label class="check gsw" title="只影響縮圖，點開大圖是清楚的"><input type="checkbox" data-nsfw-toggle checked> 模糊 NSFW</label> <label class="check gsw" title="勾選後，滑鼠移上去也不會自動變清楚"><input type="checkbox" data-nsfw-nohover> 滑過不顯示</label></div>
 </div>
+<?php if ($admin): ?>
+<form method="post" class="tlp-edit" style="margin:6px 0 10px">
+  <?= csrf_field() ?>
+  <input type="text" name="name" value="<?= h($sc['name']) ?>" maxlength="100" aria-label="劇本名稱" list="scNames">
+  <datalist id="scNames"><?php foreach (all_scenarios() as $o): ?><option value="<?= h($o['name']) ?>"><?php endforeach; ?></datalist>
+  <button class="btn sm primary" name="action" value="sc_rename">改名</button>
+  <button class="btn sm ghost" name="action" value="sc_delete" formnovalidate onclick="return confirm('要刪除這個標籤嗎？\n圖片、故事、影片本身不會被刪，只是不再有這個標籤。')">刪除這個標籤</button>
+</form>
+<?php endif; ?>
 <?php if ($admin):
     $backQ = '&back=' . rawurlencode('scenario.php?id=' . $id);
     $scQ = 'sc=' . rawurlencode($sc['name']);

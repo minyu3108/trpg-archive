@@ -14,6 +14,15 @@ $sql = "SELECT x.scenario_id AS sid, COALESCE(i.taken_at, i.created_at) AS d, (i
         SELECT y.scenario_id, COALESCE(s.written_at, s.created_at), (s.written_at IS NOT NULL), s.date_ok FROM story_scenarios y JOIN stories s ON s.id = y.story_id";
 $per = [];
 foreach ($pdo->query($sql) as $r) $per[(int)$r['sid']][] = [strtotime($r['d']), (int)$r['rel'], (int)$r['ok']];
+// 角色卡上寫的遊玩日期（算可靠日期）；有選角色篩選時，只用那位角色的日期
+$cq = $pdo->prepare('SELECT x.scenario_id AS sid, x.played_on AS d FROM character_scenarios x WHERE x.played_on IS NOT NULL' . (isset($_GET['c']) && (int)$_GET['c'] ? ' AND x.character_id = ' . (int)$_GET['c'] : ''));
+$cq->execute();
+foreach ($cq->fetchAll() as $r) { $t = strtotime($r['d']); if ($t) $per[(int)$r['sid']][] = [$t, 1, 0]; }
+// 角色卡上沒寫日期的劇本：沒有別的日期時，預設放 2000-01-01
+$uq = $pdo->prepare('SELECT DISTINCT x.scenario_id AS sid FROM character_scenarios x WHERE x.played_on IS NULL' . (isset($_GET['c']) && (int)$_GET['c'] ? ' AND x.character_id = ' . (int)$_GET['c'] : ''));
+$uq->execute();
+$undatedSc = [];
+foreach ($uq->fetchAll() as $r) { $sid = (int)$r['sid']; if (empty($per[$sid])) { $per[$sid][] = [strtotime(UNDATED_PLAY_DATE), 0, 0]; $undatedSc[$sid] = true; } }
 
 $scAll = [];
 foreach (all_scenarios() as $s) $scAll[(int)$s['id']] = $s;
@@ -39,7 +48,7 @@ foreach ($per as $sid => $list) {
     $real = array_filter($list, function ($x) { return $x[1]; });
     $use = $real ?: $list;
     $ts = array_map(function ($x) { return $x[0]; }, $use);
-    $entries[] = ['id' => $sid, 'name' => $scAll[$sid]['name'], 'from' => min($ts), 'to' => max($ts), 'approx' => !$real,
+    $entries[] = ['id' => $sid, 'name' => $scAll[$sid]['name'], 'from' => min($ts), 'to' => max($ts), 'approx' => !$real, 'undated' => isset($undatedSc[$sid]),
         'ns' => (int)$scAll[$sid]['ns'], 'nv' => (int)$scAll[$sid]['nv'], 'n' => (int)$scAll[$sid]['n'],
         'chars' => array_values(array_filter(array_map(function ($id) use ($charName) { return $charName[$id] ?? null; }, $scChars[$scAll[$sid]['name']] ?? [])))];
 }
@@ -76,8 +85,13 @@ page_head('劇本／活動', ['active' => 'scenarios']);
     <option value="0">全部角色</option>
     <?php foreach ($chOpts as $cid => $cn): ?><option value="<?= $cid ?>"<?= $cid === $fc ? ' selected' : '' ?>><?= h($cn) ?></option><?php endforeach; ?>
   </select>
+  <select id="tlZ" aria-label="內容數量篩選">
+    <option value="">全部事件</option>
+    <option value="hide0">隱藏沒有內容的</option>
+    <option value="only0">只看沒有內容的</option>
+  </select>
   <span class="dim" id="tlCount"></span>
-  <?php if ($fc): ?><a class="fclear" href="<?= h(url('timeline.php')) ?>">✕ 清除篩選</a><?php endif; ?>
+  <?php if ($fc): ?><a class="fclear" href="<?= h(url('timeline.php')) ?>" onclick="try{var o=JSON.parse(localStorage.getItem('tlFilters')||'{}');o.c='0';localStorage.setItem('tlFilters',JSON.stringify(o))}catch(e){}">✕ 清除篩選</a><?php endif; ?>
 </form>
 
 <?php if ($admin && $pendingDates): ?>
@@ -111,13 +125,13 @@ page_head('劇本／活動', ['active' => 'scenarios']);
     $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']);
     $sid0 = (int)$e['id'];
 ?>
-  <a class="tl-item" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', $e['chars'])) ?>">
+  <a class="tl-item" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', $e['chars'])) ?>" data-cnt="<?= (int)$e['ns'] + (int)$e['nv'] + (int)$e['n'] ?>">
     <?php $sid = (int)$e['id']; if (isset($vcov[$sid])): ?><span class="tl-cv vid"><img src="<?= h(youtube_thumb($vcov[$sid])) ?>" alt="" loading="lazy"><i>▶</i></span>
     <?php elseif (isset($icov[$sid])): ?><span class="tl-cv<?= $icov[$sid][0] ? ' nsfw' : '' ?>"><img src="<?= h(asset($icov[$sid][1])) ?>" alt="" loading="lazy"></span>
     <?php else: ?><span class="tl-cv empty">#</span><?php endif; ?>
     <span class="tl-bd">
       <b><?= h($e['name']) ?></b>
-      <span class="dim"><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?>・<?= $e['ns'] ?> 則故事・<?= $e['nv'] ?> 部影片・<?= $e['n'] ?> 張圖片</span>
+      <span class="dim"><?= !empty($e['undated']) ? '未註明日期' : ($e['approx'] ? '約 ' : '') . h($span) ?>・<?= $e['ns'] ?> 則故事・<?= $e['nv'] ?> 部影片・<?= $e['n'] ?> 張圖片</span>
       <?php if ($e['chars']): ?><span class="tl-ch"><?= h(implode('、', array_slice($e['chars'], 0, 8))) . (count($e['chars']) > 8 ? '…' : '') ?></span><?php endif; ?>
     </span>
   </a>
@@ -127,19 +141,38 @@ page_head('劇本／活動', ['active' => 'scenarios']);
 
 <script>
 (function () {
-  var q = document.getElementById('tlQ'), cnt = document.getElementById('tlCount'); if (!q) return;
+  var q = document.getElementById('tlQ'), cnt = document.getElementById('tlCount'), z = document.getElementById('tlZ'); if (!q) return;
   var items = [].slice.call(document.querySelectorAll('.tl-item')), heads = [].slice.call(document.querySelectorAll('.tl-m'));
   function apply() {
-    var kw = q.value.trim().toLowerCase(), shown = 0;
-    items.forEach(function (it) { var ok = !kw || it.getAttribute('data-text').toLowerCase().indexOf(kw) >= 0; it.hidden = !ok; if (ok) shown++; });
+    var kw = q.value.trim().toLowerCase(), shown = 0, zv = z ? z.value : '';
+    items.forEach(function (it) {
+      var c = parseInt(it.getAttribute('data-cnt'), 10) || 0;
+      var ok = (!kw || it.getAttribute('data-text').toLowerCase().indexOf(kw) >= 0) && (zv !== 'hide0' || c > 0) && (zv !== 'only0' || c === 0);
+      it.hidden = !ok; if (ok) shown++;
+    });
     heads.forEach(function (h) {
       var n = h.nextElementSibling, any = false;
       while (n && !n.classList.contains('tl-m')) { if (n.classList.contains('tl-item') && !n.hidden) any = true; n = n.nextElementSibling; }
       h.hidden = !any;
     });
-    cnt.textContent = kw ? shown + ' / ' + items.length + ' 個' : '';
+    cnt.textContent = (kw || zv) ? shown + ' / ' + items.length + ' 個' : '';
   }
   q.addEventListener('input', apply);
+  if (z) z.addEventListener('change', apply);
+  // 記住篩選：搜尋字、內容數量、角色（存在這個瀏覽器，下次進來維持）
+  var K = 'tlFilters', cs = document.querySelector('select[name=c]');
+  function save() { try { localStorage.setItem(K, JSON.stringify({ q: q.value, z: z ? z.value : '', c: cs ? cs.value : '0' })); } catch (e) {} }
+  q.addEventListener('input', save); if (z) z.addEventListener('change', save);
+  if (cs) cs.addEventListener('change', save);
+  try {
+    var st = JSON.parse(localStorage.getItem(K) || 'null');
+    if (st) {
+      var hasC = /[?&]c=/.test(location.search);
+      if (!hasC && cs && st.c && st.c !== '0' && [].some.call(cs.options, function (o) { return o.value === st.c; })) { location.replace(location.pathname + '?c=' + encodeURIComponent(st.c)); return; }
+      q.value = st.q || ''; if (z) z.value = st.z || '';
+      apply();
+    }
+  } catch (e) {}
 })();
 </script>
 <?php if ($admin && $pendingDates): ?>
