@@ -174,6 +174,13 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'furball_look':  // 總覽：毛球外觀
+            foreach (['inner', 'outer', 'belly'] as $k) {
+                $v = strtolower((string)($_POST[$k] ?? ''));
+                if (preg_match('/^#[0-9a-f]{6}$/', $v)) set_setting('furball_' . $k, $v);
+            }
+            foreach (['fluff' => 500, 'glow' => 100, 'flen' => 100, 'cover' => 100] as $k => $mx) if (isset($_POST[$k])) set_setting('furball_' . $k, (string)max(0, min($mx, (int)$_POST[$k])));
+            json_out(['ok' => true]);
         case 'furball':       // 總覽：顯示／關掉每頁角落的毛球
             set_setting('furball_on', empty($_POST['on']) ? '0' : '1');
             json_out(['ok' => true]);

@@ -1462,3 +1462,21 @@ html.is-busy, html.is-busy a, html.is-busy button { cursor: progress; }
 .fbtog { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; font-weight: 600; user-select: none; margin: 2px 0 4px; }
 .fbtog input { margin: 0 6px 0 0; }
 .fbdot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle, #fff 0, #fff 38%, #fff3a6 70%, rgba(255,230,120,0) 100%); box-shadow: 0 0 6px 2px rgba(255,226,110,.75); }
+.fblook { display: flex; align-items: flex-start; gap: 16px; margin: 6px 0 2px; }
+.fblook canvas { flex: none; width: 96px; height: 96px; background: #1c1c1c; border-radius: 14px; }
+.fbl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.fbl-row { display: flex; align-items: center; gap: 10px; }
+.fbl-row > span { flex: none; width: 2.6em; }
+.fbl-row input[type=range] { flex: 1; min-width: 0; }
+.fbl-row output { flex: none; width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.fbl-colors { gap: 16px; flex-wrap: wrap; }
+.fbl-colors label { display: inline-flex; align-items: center; gap: 6px; }
+.fbl-colors input[type=color] { width: 34px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.fbl-colors .btn { margin-left: auto; }
+/* 個人化：每一塊都能折疊 */
+#persBox > .pgroup > h3 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+.pfold { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; opacity: .7; }
+.pfold::before { content: ""; display: block; width: 7px; height: 7px; margin: 4px auto 0; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.pgroup.folded .pfold::before { transform: rotate(-45deg); margin-top: 6px; }
+.pgroup.folded > :not(h3) { display: none !important; }
+.pgroup.folded { gap: 0; }

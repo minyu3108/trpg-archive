@@ -22,7 +22,7 @@
     '.fb-panel .mid{padding:9px 8px 8px}',
     '.fb-panel .dark{background:transparent;padding:11px;min-height:150px;max-height:min(52vh,320px);overflow:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;align-content:start}',
     '.fb-panel .dark{scrollbar-width:thin;scrollbar-color:rgba(255,226,140,.35) transparent}',
-    '.fb-panel .it{position:relative;aspect-ratio:1;border-radius:12px;overflow:visible;background:#1d1a12;display:flex;align-items:center;justify-content:center;animation:fbBob 3.6s ease-in-out infinite;box-shadow:0 0 10px rgba(255,220,120,.18)}',
+    '.fb-panel .it{position:relative;aspect-ratio:1;border-radius:12px;overflow:visible;background:var(--fb-cell,#1d1a12);display:flex;align-items:center;justify-content:center;animation:fbBob 3.6s ease-in-out infinite;box-shadow:0 0 10px rgba(255,220,120,.18)}',
     '@keyframes fbBob{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-3px) rotate(calc(var(--r,0deg) * -1))}}',
     '.fb-panel .it img{width:100%;height:100%;object-fit:cover;display:block;border-radius:12px}',
     '.fb-panel .it i{width:36%;height:46%;border:2px solid rgba(255,226,140,.4);border-radius:4px}',
@@ -48,6 +48,11 @@
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  /* ---------- 外觀設定（後台可改）：內色、外色、毛量 0～100 ---------- */
+  function hexRgb(h) { h = String(h || '').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); var n = parseInt(h, 16); return isNaN(n) || h.length !== 6 ? null : [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function mixc(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+  function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  var CFG = { inner: '#ffffff', outer: '#ffe07a', belly: '#0b0b0e', fluff: 50, glow: 50, flen: 50, cover: 0 }, PAL = {};
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
 
   /* ---------- 肚子裡的東西（IndexedDB，沒有的話只留在這一頁） ---------- */
@@ -195,21 +200,57 @@
   }
 
   /* ---------- 軟軟、蓬蓬的光點 ---------- */
-  var fluff = [];
-  for (var fi = 0; fi < 110; fi++) fluff.push({ a: Math.random() * TAU, r0: 8 + Math.random() * 5, len: 4 + Math.random() * 8, ph: Math.random() * TAU, al: 0.18 + Math.random() * 0.32, bend: (Math.random() - 0.5) * 0.9 });
-  function drawOrb(t, glow, fat, spin, spinV) {
-    var c = octx; c.setTransform(odpr, 0, 0, odpr, 0, 0); c.clearRect(0, 0, 128, 128); c.translate(64, 64); c.rotate(t * 0.12 + spin);
-    var GR = 32 + 16 * (fat - 1), g = c.createRadialGradient(0, 0, 6 * fat, 0, 0, GR);
-    g.addColorStop(0, 'rgba(255,240,160,' + (0.55 * glow) + ')'); g.addColorStop(0.5, 'rgba(255,228,120,' + (0.22 * glow) + ')'); g.addColorStop(1, 'rgba(255,220,100,0)');
+  var fluff = [], edgeFluff = [], PAL_G = 1, BEL = null, COVER = 0;
+  function applyCfg(o) {
+    o = o || {};
+    var inn = hexRgb(o.inner) || hexRgb(CFG.inner), out = hexRgb(o.outer) || hexRgb(CFG.outer), v = o.fluff != null && !isNaN(+o.fluff) ? clamp(+o.fluff, 0, 500) : CFG.fluff;
+    var gl = o.glow != null && !isNaN(+o.glow) ? clamp(+o.glow, 0, 100) : CFG.glow;
+    var fl = o.flen != null && !isNaN(+o.flen) ? clamp(+o.flen, 0, 100) : CFG.flen;
+    CFG = { inner: o.inner && hexRgb(o.inner) ? o.inner : CFG.inner, outer: o.outer && hexRgb(o.outer) ? o.outer : CFG.outer,
+            belly: o.belly && hexRgb(o.belly) ? o.belly : CFG.belly, fluff: v, glow: gl, flen: fl,
+            cover: o.cover != null && !isNaN(+o.cover) ? clamp(+o.cover, 0, 100) : CFG.cover };
+    COVER = CFG.cover / 100;
+    PAL_G = gl / 50;   // 發光程度：0 不發光，1 是原本，2 是兩倍
+    // 視窗中間放圖的面板（和吞東西的黑液同一個顏色）
+    var bel = hexRgb(CFG.belly), defB = CFG.belly.toLowerCase() === '#0b0b0e';
+    BEL = defB ? { c: [11, 11, 14], b0: [22, 19, 12], b1: [11, 10, 8], b2: [42, 35, 18], cell: '#1d1a12' }
+               : { c: bel, b0: mixc(bel, [255, 255, 255], 0.04), b1: bel, b2: mixc(bel, out, 0.15), cell: rgba(mixc(bel, [255, 255, 255], 0.08), 1) };
+    if (typeof panel !== 'undefined' && panel) panel.style.setProperty('--fb-cell', BEL.cell);
+    PAL = { inn: inn, out: out, glow: mixc(inn, out, 0.6), fur: mixc(inn, out, 0.3), mid: mixc(inn, out, 0.05), rim: mixc(inn, out, 0.6),
+            p0: mixc(inn, out, 0.12), p1: mixc(inn, out, 0.5), efur: mixc(inn, out, 0.4) };
+    // 內外色都是預設值時，用加入調整功能之前原本手調的那組顏色，和以前一模一樣
+    if (CFG.inner.toLowerCase() === '#ffffff' && CFG.outer.toLowerCase() === '#ffe07a')
+      PAL = { inn: [255, 255, 255], out: [255, 224, 122], glow: [255, 240, 160], fur: [255, 246, 196], mid: [255, 253, 242], rim: [255, 242, 160],
+              p0: [255, 251, 230], p1: [255, 240, 168], efur: [255, 240, 170], glowOut: [255, 228, 120], bodyOut: [255, 232, 130], shadow: [255, 214, 90] };
+    // 毛量：0 是光禿禿，50 是原本的樣子，500 是十倍密
+    var n = Math.round(110 * v / 50), ls2 = fl / 50, i;   // 毛量改密度；毛長另外調（50 是原本，100 是兩倍長）
+    fluff = []; for (i = 0; i < n; i++) fluff.push({ a: Math.random() * TAU, r0: 8 + Math.random() * 5, len: (4 + Math.random() * 8) * ls2, ph: Math.random() * TAU, al: 0.18 + Math.random() * 0.32, bend: (Math.random() - 0.5) * 0.9 });
+    // 視窗邊上的毛：沿著邊均勻排，不要一叢一叢
+    var m2 = Math.round(260 * Math.min(v, 200) / 50);   // 視窗邊上最多四倍，再多看不出差別、只會變慢
+    edgeFluff = []; for (i = 0; i < m2; i++) edgeFluff.push({ u: (i + Math.random() * 0.8) / m2, len: (3 + Math.random() * 5) * ls2, ph: Math.random() * TAU, al: 0.16 + Math.random() * 0.26, b: (Math.random() - 0.5) * 0.5, dep: 2 + Math.random() * 4 });
+  }
+  applyCfg(window.FB_CFG);
+  window.furballStyle = applyCfg;
+  function drawOrb(t, glow, fat, spin, spinV) { paintOrb(octx, odpr, t, glow, fat, spin, spinV); }
+  function paintOrb(c, dpr, t, glow, fat, spin, spinV) {
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, 128, 128); c.translate(64, 64); c.rotate(t * 0.12 + spin);
+    var GR = Math.min(64, (32 + 16 * (fat - 1)) * (0.75 + 0.25 * PAL_G)), g = c.createRadialGradient(0, 0, 6 * fat, 0, 0, GR); glow *= PAL_G;
+    g.addColorStop(0, rgba(PAL.glow, Math.min(1, 0.55 * glow))); g.addColorStop(0.5, rgba(PAL.glowOut || PAL.out, Math.min(1, 0.22 * glow))); g.addColorStop(1, rgba(PAL.glowOut || PAL.out, 0));
     c.fillStyle = g; c.fillRect(-GR, -GR, GR * 2, GR * 2);
-    // 細絨毛
-    c.lineCap = 'round'; c.filter = 'blur(0.7px)';
-    for (var i = 0; i < fluff.length; i++) {
-      var f = fluff[i], sw = Math.sin(t * 1.4 + f.ph) * 0.25 - clamp(spinV * 0.08, -0.9, 0.9);   // 轉的時候毛往後拖
-      var x0 = Math.cos(f.a) * (f.r0 + 12.5 * (fat - 1)), y0 = Math.sin(f.a) * (f.r0 + 12.5 * (fat - 1)), ad = f.a + sw + f.bend;
-      c.strokeStyle = 'rgba(255,246,196,' + f.al + ')'; c.lineWidth = 1.3;
-      c.beginPath(); c.moveTo(x0, y0);
-      c.quadraticCurveTo(x0 + Math.cos(f.a + sw) * f.len * 0.6, y0 + Math.sin(f.a + sw) * f.len * 0.6, x0 + Math.cos(ad) * f.len, y0 + Math.sin(ad) * f.len); c.stroke();
+    // 細絨毛：按透明度分成 4 組，每組一次畫完（一根一根畫、每根都做模糊，毛一多就卡）
+    if (fluff.length) {
+      c.lineCap = 'round'; c.lineWidth = 1.3; c.filter = 'blur(0.7px)';
+      var rb = 12.5 * (fat - 1), drag = clamp(spinV * 0.08, -0.9, 0.9);
+      for (var bk = 0; bk < 4; bk++) {
+        c.beginPath();
+        for (var i = bk; i < fluff.length; i += 4) {
+          var f = fluff[i], sw = Math.sin(t * 1.4 + f.ph) * 0.25 - drag;   // 轉的時候毛往後拖
+          var x0 = Math.cos(f.a) * (f.r0 + rb), y0 = Math.sin(f.a) * (f.r0 + rb), ad = f.a + sw + f.bend;
+          c.moveTo(x0, y0);
+          c.quadraticCurveTo(x0 + Math.cos(f.a + sw) * f.len * 0.6, y0 + Math.sin(f.a + sw) * f.len * 0.6, x0 + Math.cos(ad) * f.len, y0 + Math.sin(ad) * f.len);
+        }
+        c.strokeStyle = rgba(PAL.fur, 0.2 + bk * 0.09); c.stroke();
+      }
     }
     // 軟軟的身體：邊緣會慢慢起伏
     c.filter = 'blur(1.2px)'; c.beginPath();
@@ -218,9 +259,32 @@
       if (k) c.lineTo(Math.cos(a) * r, Math.sin(a) * r); else c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     var bg = c.createRadialGradient(-1, -1, 0, 0, 0, 13.5 * fat);
-    bg.addColorStop(0, '#fff'); bg.addColorStop(0.5, '#fffdf2'); bg.addColorStop(0.82, '#fff2a0'); bg.addColorStop(1, 'rgba(255,232,130,.6)');
+    bg.addColorStop(0, rgba(PAL.inn, 1)); bg.addColorStop(0.5, rgba(PAL.mid, 1)); bg.addColorStop(0.82, rgba(PAL.rim, 1)); bg.addColorStop(1, rgba(PAL.bodyOut || PAL.out, 0.6));
     c.fillStyle = bg; c.fill(); c.filter = 'none';
+    // 核心被毛蓋住：在身體上面再鋪一層毛，根部往中心長；蓋得越多，根越深、越不透明
+    if (COVER > 0 && fluff.length) {
+      c.lineCap = 'round'; c.lineWidth = 1.3; c.filter = 'blur(0.7px)';
+      var br = 12.5 * fat, dragC = clamp(spinV * 0.08, -0.9, 0.9);
+      for (var bk = 0; bk < 3; bk++) {
+        c.beginPath();
+        for (var i = bk; i < fluff.length; i += 3) {
+          var f = fluff[i], r0 = br * (1 - COVER * (0.25 + 0.75 * ((f.ph * 7.3) % 1)));   // 每根毛的根埋多深，固定但各不相同
+          var sw = Math.sin(t * 1.4 + f.ph) * 0.25 - dragC, ad = f.a + sw + f.bend, L = Math.max(f.len, br - r0 + f.len * 0.6);
+          var x0 = Math.cos(f.a) * r0, y0 = Math.sin(f.a) * r0;
+          c.moveTo(x0, y0);
+          c.quadraticCurveTo(x0 + Math.cos(f.a + sw) * L * 0.6, y0 + Math.sin(f.a + sw) * L * 0.6, x0 + Math.cos(ad) * L, y0 + Math.sin(ad) * L);
+        }
+        c.strokeStyle = rgba(mixc(PAL.fur, PAL.out, 0.45), (0.22 + bk * 0.13) * (0.45 + 0.55 * COVER)); c.stroke();   // 比核心暗一點，才看得出蓋在上面
+      }
+      c.filter = 'none';
+    }
   }
+
+  // 後台調外觀時的預覽：畫一顆靜靜呼吸的光點到指定的 128×128 畫布
+  window.furballPaintTo = function (canvas) {
+    var d = canvas.width / 128, c = canvas.getContext('2d'), t = performance.now() / 1000;
+    paintOrb(c, d, t, 1, 1 + Math.sin(t * 1.8) * 0.03, 0, 0);
+  };
 
   /* ---------- 在一張角色卡寬的範圍裡隨意飄 ---------- */
   var lastPanel = 0, fat = 1, popS = 0, spin = 0, spinV = 0, pva = null, shakeUntil = 0, shakeStart = 0, last = 0, prev = { x: 0, y: 0 }, sq = { x: 0, y: 0 }, sv = { x: 0, y: 0 }, lastOrb = 0;
@@ -317,11 +381,9 @@
     for (var i = 0; i <= 96; i++) { var p = shapePt(x0, y0, w, h, ox, oy, R, m, amp, t, i / 96 * TAU); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }
     c.closePath();
   }
-  var edgeFluff = [];
-  for (var ef = 0; ef < 220; ef++) edgeFluff.push({ th: Math.random() * TAU, len: 4 + Math.random() * 9, ph: Math.random() * TAU, al: 0.2 + Math.random() * 0.35, b: (Math.random() - 0.5) * 0.8, dep: Math.random() * 4 });
   var M = 28;   // 畫布比框多出來的邊，留給光暈和毛
   function drawPanel(now) {
-    var w = panel.offsetWidth, h = panel.offsetHeight, W = w + M * 2, H = h + M * 2, d = 1;   // 都是柔邊和光暈，用 1 倍解析度就夠，畫起來快很多
+    var w = panel.offsetWidth, h = panel.offsetHeight, W = w + M * 2, H = h + M * 2, d = 0.5;   // 都是柔邊和光暈，用一半解析度畫再放大就夠，像素只剩四分之一
     if (pbg.width !== Math.round(W * d) || pbg.height !== Math.round(H * d)) { pbg.width = Math.round(W * d); pbg.height = Math.round(H * d); pbg.style.width = W + 'px'; pbg.style.height = H + 'px'; }
     var m = 1, el = 0, settle = 0;
     if (pa) {
@@ -340,33 +402,44 @@
     var r = panel.getBoundingClientRect(), ox = cur.x - r.left + M, oy = cur.y - r.top + M, R = 30 * fat;
     // 外層：跟光點一樣的暖黃光，邊緣是柔的
     var gx = ox + (M + w / 2 - ox) * m, gy = oy + (M + h * 0.45 - oy) * m, gr = R + (Math.max(w, h) * 0.75 - R) * m;
-    c.save(); c.shadowColor = 'rgba(255,214,90,.8)'; c.shadowBlur = 26; c.filter = 'blur(2.5px)';
+    c.save(); c.shadowColor = rgba(PAL.shadow || PAL.out, Math.min(1, 0.8 * PAL_G)); c.shadowBlur = 26 * Math.min(PAL_G, 1.6) * d; c.filter = 'blur(' + (2.5 * d) + 'px)';   // 模糊和陰影是用畫布的像素算，要跟著解析度縮
     morphPath(c, M, M, w, h, ox, oy, R, m, amp, t);
     var g = c.createRadialGradient(gx, gy, 2, gx, gy, gr);
-    g.addColorStop(0, '#fffbe6'); g.addColorStop(0.6, '#fff0a8'); g.addColorStop(1, '#ffe07a'); c.fillStyle = g; c.fill(); c.restore();
-    // 邊上的細絨毛，和光點身上的一樣
-    c.save(); c.lineCap = 'round'; c.lineWidth = 1.4;
-    for (var i = 0; i < edgeFluff.length; i++) {
-      var f = edgeFluff[i], p = shapePt(M, M, w, h, ox, oy, R, m, amp, t, f.th), sw = Math.sin(t * 1.4 + f.ph) * 0.35 + f.b;
-      var bx = p[0] - p[2] * f.dep, by = p[1] - p[3] * f.dep, ca = Math.cos(sw), sa = Math.sin(sw);
-      var nx = p[2] * ca - p[3] * sa, ny = p[2] * sa + p[3] * ca, L = f.len * (0.5 + 0.5 * m);
-      c.strokeStyle = 'rgba(255,240,170,' + f.al + ')';
-      c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + p[2] * L * 0.6, by + p[3] * L * 0.6, bx + nx * L, by + ny * L); c.stroke();
+    g.addColorStop(0, rgba(PAL.p0, 1)); g.addColorStop(0.6, rgba(PAL.p1, 1)); g.addColorStop(1, rgba(PAL.out, 1)); c.fillStyle = g; c.fill(); c.restore();
+    // 邊上的細絨毛，和光點身上的一樣：先沿著外形取點、算出周長，再把毛平均放上去
+    if (edgeFluff.length && m > 0.6) {
+      var NP = 160, pts = [], acc = [0], tot = 0, q;
+      for (q = 0; q <= NP; q++) pts.push(shapePt(M, M, w, h, ox, oy, R, m, amp, t, q / NP * TAU));
+      for (q = 1; q <= NP; q++) { tot += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); acc.push(tot); }
+      c.save(); c.lineCap = 'round'; c.lineWidth = 1.4;   // 半解析度本身就夠柔，不用再模糊
+      var seg = 1, bk2 = [new Path2D(), new Path2D(), new Path2D()];   // 一樣分組一次畫完
+      for (var i = 0; i < edgeFluff.length; i++) {
+        var f = edgeFluff[i], want = f.u * tot;
+        while (seg < NP && acc[seg] < want) seg++;
+        var p0 = pts[seg - 1], p1 = pts[seg], kk = (want - acc[seg - 1]) / ((acc[seg] - acc[seg - 1]) || 1);
+        var px = p0[0] + (p1[0] - p0[0]) * kk, py = p0[1] + (p1[1] - p0[1]) * kk;
+        var tx = p1[0] - p0[0], ty = p1[1] - p0[1], tl = Math.hypot(tx, ty) || 1, nx0 = ty / tl, ny0 = -tx / tl;   // 往外的方向
+        if (nx0 * (p0[2]) + ny0 * (p0[3]) < 0) { nx0 = -nx0; ny0 = -ny0; }
+        var sw = Math.sin(t * 1.4 + f.ph) * 0.25 + f.b, ca = Math.cos(sw), sa = Math.sin(sw);
+        var nx = nx0 * ca - ny0 * sa, ny = nx0 * sa + ny0 * ca, L = f.len * (0.4 + 0.6 * m);
+        var bx = px - nx0 * f.dep, by = py - ny0 * f.dep;
+        var pth = bk2[i % 3]; pth.moveTo(bx, by); pth.quadraticCurveTo(bx + nx0 * L * 0.6, by + ny0 * L * 0.6, bx + nx * (L + f.dep), by + ny * (L + f.dep));
+      }
+      for (var b3 = 0; b3 < 3; b3++) { c.strokeStyle = rgba(PAL.efur, 0.18 + b3 * 0.1); c.stroke(bk2[b3]); }
+      c.restore();
     }
-    c.restore();
     if (pdark && m > 0.02) {
       var dx = M + pdark.offsetLeft, dy = M + pdark.offsetTop, dw = pdark.offsetWidth, dh = pdark.offsetHeight;
       // 中間：白光，不是一條白邊，而是慢慢暈開
-      c.save(); c.filter = 'blur(7px)';
+      c.save(); c.filter = 'blur(' + (7 * d) + 'px)';
       morphPath(c, dx - 10, dy - 10, dw + 20, dh + 20, ox, oy, R * 0.55, m, amp * 0.6, t);
-      c.fillStyle = 'rgba(255,255,255,.95)'; c.fill(); c.restore();
-      // 黑色的肚子：比格子再大一圈，保證圖片都在裡面；邊緣有一點暖光
-      c.save(); c.filter = 'blur(1.2px)';
+      c.fillStyle = rgba(PAL.inn, 0.95); c.fill(); c.restore();
+      // 黑色的肚子：比格子再大一圈，保證圖片都在裡面
+      c.save(); c.filter = 'blur(' + (1.2 * d) + 'px)';
       morphPath(c, dx - 6, dy - 6, dw + 12, dh + 12, ox, oy, R * 0.3, m, amp * 0.4, t);
       var bg = c.createRadialGradient(dx + dw / 2, dy + dh * 0.45, 4, dx + dw / 2, dy + dh / 2, Math.max(dw, dh) * 0.7);
-      bg.addColorStop(0, '#16130c'); bg.addColorStop(0.75, '#0b0a08'); bg.addColorStop(1, '#2a2312');
+      bg.addColorStop(0, rgba(BEL.b0, 1)); bg.addColorStop(0.75, rgba(BEL.b1, 1)); bg.addColorStop(1, rgba(BEL.b2, 1));
       c.fillStyle = bg; c.fill();
-      c.filter = 'blur(3px)'; c.strokeStyle = 'rgba(255,226,140,.35)'; c.lineWidth = 3; c.stroke();
       c.restore();
     }
   }
@@ -488,7 +561,7 @@
     document.body.appendChild(fly); svg.style.display = ''; svgO.style.display = '';
     var gU = document.createElementNS(svgNS, 'g'), gO = document.createElementNS(svgNS, 'g'), shine = document.createElementNS(svgNS, 'ellipse');
     gU.setAttribute('filter', 'url(#fbgooA)'); gO.setAttribute('filter', 'url(#fbgooB)');
-    gU.setAttribute('fill', '#0a0a0d'); gO.setAttribute('fill', '#0a0a0d'); shine.setAttribute('fill', 'rgba(255,255,255,.28)');
+    gU.setAttribute('fill', rgba(BEL.c, 1)); gO.setAttribute('fill', rgba(BEL.c, 1)); shine.setAttribute('fill', 'rgba(255,255,255,.28)');
     svg.appendChild(gU); svgO.appendChild(gO); svgO.appendChild(shine);
     function circ(g) { var c = document.createElementNS(svgNS, 'circle'); g.appendChild(c); return c; }
     var NC = 10, chain = [], drips = [], ND = 7, i;

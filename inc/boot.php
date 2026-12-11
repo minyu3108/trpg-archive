@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.26.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.27.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
@@ -286,6 +286,21 @@ function nsfw_cond($alias) {
     return '1';  // 不再隱藏 NSFW，只靠縮圖模糊
 }
 
+// 毛球外觀（後台總覽可改）：內色、外色、毛量 0～500、毛長和發光程度 0～100
+function furball_cfg(): array
+{
+    $hex = function ($v, $d) { return preg_match('/^#[0-9a-f]{6}$/i', (string)$v) ? strtolower($v) : $d; };
+    return [
+        'inner' => $hex(setting('furball_inner', ''), '#ffffff'),
+        'outer' => $hex(setting('furball_outer', ''), '#ffe07a'),
+        'belly' => $hex(setting('furball_belly', ''), '#0b0b0e'),
+        'fluff' => max(0, min(500, (int)setting('furball_fluff', '50'))),
+        'glow'  => max(0, min(100, (int)setting('furball_glow', '50'))),
+        'flen'  => max(0, min(100, (int)setting('furball_flen', '50'))),
+        'cover' => max(0, min(100, (int)setting('furball_cover', '0'))),
+    ];
+}
+
 function page_foot($scripts = []) {
     echo '</main>';
     echo '<script>window.APP=' . json_encode(['base' => base_url(), 'csrf' => csrf_token(), 'admin' => is_admin(), 'kinds' => KINDS, 'editor' => editor_url()], JSON_UNESCAPED_UNICODE) . ';</script>';
@@ -303,6 +318,7 @@ function page_foot($scripts = []) {
     foreach ($scripts as $s) {
         echo '<script src="' . h(url($s)) . '?v=' . asset_v($s) . '"></script>';
     }
+    if (!defined('SETUP_PAGE') && setting('furball_on', '1') === '1') echo '<script>window.FB_CFG=' . json_encode(furball_cfg()) . '</script>';
     if (!defined('SETUP_PAGE') && setting('furball_on', '1') === '1') echo '<script src="' . h(url('assets/js/furball.js')) . '?v=' . asset_v('assets/js/furball.js') . '"></script>';
     echo '</body></html>';
 }

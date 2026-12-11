@@ -55,6 +55,7 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
 <div class="pers-box" id="persBox">
   <p class="pers-mode dim">正在設定：<b id="persModeName"></b>　淺色、深色模式各自一套，按右上角的亮暗切換鈕後就能設定另一個模式。</p>
   <section class="pgroup panel pg-bg">
+    <h3>背景</h3>
     <div class="pfield"><span class="pname" title="用 CSS 畫的淡淡紋理，不用圖片">紋理</span>
       <div class="texpick" id="texPick" role="radiogroup" aria-label="背景紋理">
         <?php foreach (TEXTURES as $k => $label): ?><button type="button" role="radio" class="texopt" data-tex-val="<?= h($k) ?>" aria-checked="false" title="<?= h($label) ?>"><span class="texsw" data-tex="<?= h($k) ?>"></span><?= h($label) ?></button><?php endforeach; ?>
@@ -71,8 +72,60 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
     <h3>介面 <small class="dim">背景比較花、字不好讀時調整</small></h3>
     <label class="pslider" title="卡片、按鈕底色的不透明度；選單和彈出視窗維持不透明"><span>不透明度<b><input type="number" class="pnum" data-nk="ui" min="0" max="100" step="1"><i id="uiU">%</i></b></span><input type="range" id="uiR" data-k="ui" min="0" max="100"></label>
     <label class="pslider" title="字周圍那圈底色有多寬；拉到最左就是不用"><span>光暈<b><input type="number" class="pnum" data-nk="gk" min="0" max="250" step="1"><i id="gkU">%</i></b></span><input type="range" id="gkR" data-k="gk" min="0" max="250"></label>
-    <label class="fbtog" title="每一頁角落的小光點"><input type="checkbox" id="fbOn"<?= setting('furball_on', '1') === '1' ? ' checked' : '' ?>><i class="fbdot"></i>？<i class="fbdot"></i>！</label>
+    <label class="pslider" title="半透明卡片後面的背景模糊多少；拉到最左就是不用"><span>霧面<b><input type="number" class="pnum" data-nk="fb" min="0" max="30" step="1"><i id="fbU">px</i></b></span><input type="range" id="fbR" data-k="fb" min="0" max="30"></label>
+  </section>
+  <section class="pgroup panel pg-fb">
+    <h3><label class="fbtog" title="每一頁角落的小光點"><input type="checkbox" id="fbOn"<?= setting('furball_on', '1') === '1' ? ' checked' : '' ?>><i class="fbdot"></i>？<i class="fbdot"></i>！</label></h3>
+    <?php $fbc = furball_cfg(); ?>
+    <div class="fblook" title="毛球的外觀">
+      <canvas id="fbPrev" width="128" height="128" aria-hidden="true"></canvas>
+      <div class="fbl-body">
+        <div class="fbl-row fbl-colors">
+          <label>內色<input type="color" id="fbIn" value="<?= h($fbc['inner']) ?>"></label>
+          <label>外色<input type="color" id="fbOut" value="<?= h($fbc['outer']) ?>"></label>
+          <label title="點開後中間放圖片的面板，也是吞東西時那團液體的顏色">面板<input type="color" id="fbBel" value="<?= h($fbc['belly']) ?>"></label>
+          <button type="button" class="btn sm" id="fbReset">預設</button>
+        </div>
+        <label class="fbl-row"><span>毛量</span><input type="range" id="fbFluff" min="0" max="500" step="10" value="<?= (int)$fbc['fluff'] ?>"><output id="fbFluffV"><?= (int)$fbc['fluff'] ?></output></label>
+        <label class="fbl-row"><span>毛長</span><input type="range" id="fbLen" min="0" max="100" step="5" value="<?= (int)$fbc['flen'] ?>"><output id="fbLenV"><?= (int)$fbc['flen'] ?></output></label>
+        <label class="fbl-row" title="中間發亮的核心被毛蓋住多少；0 是完全露出來"><span>蓋住</span><input type="range" id="fbCov" min="0" max="100" step="5" value="<?= (int)$fbc['cover'] ?>"><output id="fbCovV"><?= (int)$fbc['cover'] ?></output></label>
+        <label class="fbl-row"><span>發光</span><input type="range" id="fbGlow" min="0" max="100" step="5" value="<?= (int)$fbc['glow'] ?>"><output id="fbGlowV"><?= (int)$fbc['glow'] ?></output></label>
+      </div>
+    </div>
     <script>
+    (function () {
+      var fi = document.getElementById('fbIn'), fo = document.getElementById('fbOut'), ff = document.getElementById('fbFluff'), fv = document.getElementById('fbFluffV'), pv = document.getElementById('fbPrev'), fg = document.getElementById('fbGlow'), gv = document.getElementById('fbGlowV'), fl = document.getElementById('fbLen'), lv = document.getElementById('fbLenV'), fb = document.getElementById('fbBel'), fc = document.getElementById('fbCov'), cv2 = document.getElementById('fbCovV'), tm = 0;
+      function cfg() { return { inner: fi.value, outer: fo.value, belly: fb.value, fluff: +ff.value, glow: +fg.value, flen: +fl.value, cover: +fc.value }; }
+      function changed() {
+        fv.textContent = ff.value; gv.textContent = fg.value; lv.textContent = fl.value; cv2.textContent = fc.value;
+        if (window.furballStyle) window.furballStyle(cfg());   // 這一頁的毛球立刻換樣子
+        clearTimeout(tm); tm = setTimeout(function () {
+          var fd = new FormData(), c = cfg(); fd.append('do', 'furball_look'); fd.append('csrf', APP.csrf);
+          fd.append('inner', c.inner); fd.append('outer', c.outer); fd.append('belly', c.belly); fd.append('fluff', c.fluff); fd.append('glow', c.glow); fd.append('flen', c.flen); fd.append('cover', c.cover);
+          fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+        }, 300);
+      }
+      [fi, fo, fb, ff, fg, fl, fc].forEach(function (x) { x.addEventListener('input', changed); });
+      document.getElementById('fbReset').addEventListener('click', function () { fi.value = '#ffffff'; fo.value = '#ffe07a'; fb.value = '#0b0b0e'; ff.value = 50; fg.value = 50; fl.value = 50; fc.value = 0; changed(); });
+      (function loop() { if (window.furballPaintTo && !document.hidden) window.furballPaintTo(pv); requestAnimationFrame(loop); })();
+    })();
+    // 個人化的每一塊都能折疊，折疊狀態記在這個瀏覽器
+    document.addEventListener('DOMContentLoaded', function () {
+      var st = {}; try { st = JSON.parse(localStorage.getItem('persFold') || '{}'); } catch (e) {}
+      [].forEach.call(document.querySelectorAll('#persBox > .pgroup'), function (sec, i) {
+        var h = sec.querySelector(':scope > h3'); if (!h) return;
+        var key = (h.textContent.trim() || 'g') + i;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'pfold'; b.setAttribute('aria-label', '折疊或展開');
+        h.insertBefore(b, h.firstChild);
+        function set(f) { sec.classList.toggle('folded', f); b.setAttribute('aria-expanded', f ? 'false' : 'true'); }
+        set(!!st[key]);
+        h.addEventListener('click', function (e) {
+          if (e.target.closest('input,label,select,a') && e.target !== b) return;   // 標題裡的勾選框（毛球開關）照常用
+          var f = !sec.classList.contains('folded'); set(f); st[key] = f ? 1 : 0;
+          try { localStorage.setItem('persFold', JSON.stringify(st)); } catch (er) {}
+        });
+      });
+    });
     document.getElementById('fbOn').addEventListener('change', function () {
       var on = this.checked, fd = new FormData(); fd.append('do', 'furball'); fd.append('on', on ? '1' : ''); fd.append('csrf', APP.csrf);
       fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' });
@@ -80,7 +133,6 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
       else if (on) { var s = document.createElement('script'); s.src = APP.base + 'assets/js/furball.js?v=' + Date.now(); document.body.appendChild(s); }
     });
     </script>
-    <label class="pslider" title="半透明卡片後面的背景模糊多少；拉到最左就是不用"><span>霧面<b><input type="number" class="pnum" data-nk="fb" min="0" max="30" step="1"><i id="fbU">px</i></b></span><input type="range" id="fbR" data-k="fb" min="0" max="30"></label>
   </section>
   <section class="pgroup panel pg-theme">
     <h3>顏色</h3>
