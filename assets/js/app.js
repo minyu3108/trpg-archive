@@ -240,18 +240,25 @@
       // 有顏色的字（例如綠色的主題色連結、故事裡上色的字）：光暈減弱，避免把字的顏色蓋掉、看起來髒
       var tc = rgbOf(bs.color);
       [].forEach.call(document.querySelectorAll('[data-gkc]'), function (e) { e.style.removeProperty('--gk-c'); e.removeAttribute('data-gkc'); });
-      [].forEach.call(document.querySelectorAll('main *'), function (e) {
-        var own = false;
-        for (var n = e.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.nodeValue.trim()) { own = true; break; }
-        if (!own) return;
-        var c = rgbOf(getComputedStyle(e).color);
+      // 先「全部讀」再「全部寫」：邊讀字色邊改樣式，瀏覽器每讀一次就要整頁重算一次樣式，元素一多就卡
+      // 只看真的有文字的元素：從主內容區的文字節點往上找它的元素
+      var owners = [], seen = new Set(), main = document.querySelector('main');
+      if (main) {
+        var tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { return /\S/.test(n.nodeValue) ? 1 : 3; } });
+        for (var tn = tw.nextNode(); tn; tn = tw.nextNode()) { var pe = tn.parentElement; if (pe && pe !== main && !seen.has(pe)) { seen.add(pe); owners.push(pe); } }
+      }
+      var colStr = owners.map(function (e) { return getComputedStyle(e).color; }), rgbCache = {};
+      var writes = [];
+      owners.forEach(function (e, i) {
+        var cs0 = colStr[i], c = rgbCache[cs0] || (rgbCache[cs0] = rgbOf(cs0));
         txt.push({ e: e, c: c, g: '' });
         // 故事裡自己上色的字（例如深紅、深藍）：卡片裡的光暈也要挑反差夠的顏色
-        if (e.style.color) { var cl = lum(c); if (cr(cl, pl) < 4.5) { e.style.setProperty('--glow-p', cl > 0.18 ? '#000' : '#fff'); e.setAttribute('data-glc', ''); } }
+        if (e.style.color) { var cl = lum(c); if (cr(cl, pl) < 4.5) writes.push([e, '--glow-p', cl > 0.18 ? '#000' : '#fff', 'data-glc']); }
         var mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]);
         var diff = Math.abs(c[0] - tc[0]) + Math.abs(c[1] - tc[1]) + Math.abs(c[2] - tc[2]);
-        if (diff > 40 && mx > 0 && (mx - mn) / mx > 0.25) { e.style.setProperty('--gk-c', '0.35'); e.setAttribute('data-gkc', ''); }
+        if (diff > 40 && mx > 0 && (mx - mn) / mx > 0.25) writes.push([e, '--gk-c', '0.35', 'data-gkc']);
       });
+      writes.forEach(function (w) { w[0].style.setProperty(w[1], w[2]); w[0].setAttribute(w[3], ''); });
       function done(sts) {
         // 有背景圖：每段字各自看它後面那一塊的顏色來挑光暈色；沒有背景圖：每段字對底色挑（有上色的字才需要另外設）
         LOC = null;
@@ -267,6 +274,7 @@
         var a = Math.max(tl, near), b = Math.min(tl, near), cr = (a + 0.05) / (b + 0.05);
         var f = cr >= 10 ? 0.3 : cr <= 3 ? 1 : 1 - (cr - 3) / 7 * 0.7;
         document.body.style.setProperty('--gk-auto', f.toFixed(2));
+        try { sessionStorage.setItem(GK, f.toFixed(2)); } catch (e) {}
       }
       if (!Ls.length) return done([]);
       var sts = [], left = Ls.length;
@@ -277,7 +285,11 @@
       });
     }
     window.updateGlowAuto = update;
-    update();
+    // 不要卡住切頁：先套上次算好的整體強度（很快），等畫面出來、瀏覽器有空時再精算
+    var GK = 'glowAuto:' + (R.getAttribute('data-theme') || 'l');
+    try { var prev = sessionStorage.getItem(GK); if (prev) document.body.style.setProperty('--gk-auto', prev); } catch (e) {}
+    if (window.requestIdleCallback) requestAnimationFrame(function () { requestIdleCallback(update, { timeout: 600 }); });
+    else setTimeout(update, 120);
     // 切換深淺色、後台預覽個人化（改 <html> 的 style）時重新算
     new MutationObserver(function () { requestAnimationFrame(update); }).observe(R, { attributes: true, attributeFilter: ['data-theme', 'style'] });
   })();

@@ -71,6 +71,15 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
     <h3>介面 <small class="dim">背景比較花、字不好讀時調整</small></h3>
     <label class="pslider" title="卡片、按鈕底色的不透明度；選單和彈出視窗維持不透明"><span>不透明度<b><input type="number" class="pnum" data-nk="ui" min="0" max="100" step="1"><i id="uiU">%</i></b></span><input type="range" id="uiR" data-k="ui" min="0" max="100"></label>
     <label class="pslider" title="字周圍那圈底色有多寬；拉到最左就是不用"><span>光暈<b><input type="number" class="pnum" data-nk="gk" min="0" max="250" step="1"><i id="gkU">%</i></b></span><input type="range" id="gkR" data-k="gk" min="0" max="250"></label>
+    <label class="fbtog" title="每一頁角落的小光點"><input type="checkbox" id="fbOn"<?= setting('furball_on', '1') === '1' ? ' checked' : '' ?>><i class="fbdot"></i>？<i class="fbdot"></i>！</label>
+    <script>
+    document.getElementById('fbOn').addEventListener('change', function () {
+      var on = this.checked, fd = new FormData(); fd.append('do', 'furball'); fd.append('on', on ? '1' : ''); fd.append('csrf', APP.csrf);
+      fetch(APP.base + 'admin/api.php', { method: 'POST', body: fd, credentials: 'same-origin' });
+      if (window.furballShow) window.furballShow(on);
+      else if (on) { var s = document.createElement('script'); s.src = APP.base + 'assets/js/furball.js?v=' + Date.now(); document.body.appendChild(s); }
+    });
+    </script>
     <label class="pslider" title="半透明卡片後面的背景模糊多少；拉到最左就是不用"><span>霧面<b><input type="number" class="pnum" data-nk="fb" min="0" max="30" step="1"><i id="fbU">px</i></b></span><input type="range" id="fbR" data-k="fb" min="0" max="30"></label>
   </section>
   <section class="pgroup panel pg-theme">

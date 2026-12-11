@@ -174,6 +174,9 @@ try {
             attach_chars($rows);
             attach_scenarios($rows);
             json_out(['ok' => true, 'title' => $title, 'kind' => KINDS[$kind], 'chars' => $rows[0]['chars'], 'sc' => $rows[0]['sc'], 'nsfw' => $nsfwIn, 'author' => $authorIn]);
+        case 'furball':       // 總覽：顯示／關掉每頁角落的毛球
+            set_setting('furball_on', empty($_POST['on']) ? '0' : '1');
+            json_out(['ok' => true]);
         case 'qs_done':       // 總覽的快速開始：點過的步驟記成做過
             $k = (string)($_POST['k'] ?? '');
             if (in_array($k, ['chars', 'imgs', 'tidy', 'stories'], true)) {
