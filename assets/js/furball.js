@@ -52,7 +52,7 @@
   function hexRgb(h) { h = String(h || '').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); var n = parseInt(h, 16); return isNaN(n) || h.length !== 6 ? null : [n >> 16 & 255, n >> 8 & 255, n & 255]; }
   function mixc(a, b, t) { return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
   function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
-  var CFG = { inner: '#ffffff', outer: '#ffe07a', belly: '#0b0b0e', fluff: 50, glow: 50, flen: 50, cover: 0 }, PAL = {};
+  var CFG = { inner: '#ffffff', outer: '#ffe07a', belly: '#ffffff', fluff: 500, glow: 50, flen: 35, cover: 0 }, PAL = {};
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
 
   /* ---------- 肚子裡的東西（IndexedDB，沒有的話只留在這一頁） ---------- */
@@ -120,7 +120,9 @@
   var svg = gooSvg('fb-svg', 'fbgooA'), svgO = gooSvg('fb-svg over', 'fbgooB');
   var fileIn = el('input'); fileIn.type = 'file'; fileIn.multiple = true; fileIn.hidden = true;
   fileIn.addEventListener('change', function () { feedFiles([].slice.call(fileIn.files)); fileIn.value = ''; });
-  document.body.appendChild(box); document.body.appendChild(panel); document.body.appendChild(svg); document.body.appendChild(svgO); document.body.appendChild(fileIn);
+  document.body.appendChild(box); document.body.appendChild(panel);
+  // 按在毛球、視窗上時，不要讓頁面的「拖曳框選」也跟著開始
+  [box, panel].forEach(function (x) { x.addEventListener('mousedown', function (e) { e.stopPropagation(); }); }); document.body.appendChild(svg); document.body.appendChild(svgO); document.body.appendChild(fileIn);
 
   var cur = { x: 0, y: 0 }, home = { x: 0, y: 0 }, tgt = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, nextPick = 0, homeRel = null;
   var pos = { x: 0, y: 0 };   // 方塊左上角
@@ -686,7 +688,7 @@
         b.innerHTML = '<svg viewBox="0 0 40 36"><rect x="3" y="8" width="34" height="26" rx="4" fill="#fff6bf" stroke="#e0b830" stroke-width="2"/><path d="M20 8v26" stroke="#7a5a00" stroke-width="3" stroke-dasharray="2.5 2.5"/><rect x="16.5" y="14" width="7" height="9" rx="2" fill="#7a5a00"/></svg>';
         var c = center(), x = c.x - 20, y = c.y + 6, floor = window.innerHeight - 46 - Math.random() * 6;
         b.style.left = x + 'px'; b.style.top = y + 'px'; document.body.appendChild(b);
-        pkg = b; pkgDrag = null;
+        pkg = b; pkgDrag = null; b.addEventListener('mousedown', function (e) { e.stopPropagation(); });
         // 一拉出來肚子就清空；只有把包裹餵回去才會放回去
         snapshot.forEach(function (it) { removeItem(it.id); }); refreshAll();
         var vy = 0, t0 = performance.now(), bounce = 0, falling = true, life = 0;

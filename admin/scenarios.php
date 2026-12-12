@@ -13,6 +13,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '
     else flash('已改名為「' . trim((string)$_POST['name']) . '」。');
     redirect(url('admin/scenarios.php'));
 }
+// 「建議合併」按了「不用合併」：記下這組，以後不再建議（用各自的編號記，改名後仍認得）
+$mgIgn = json_decode((string)setting('sc_merge_ignore', '[]'), true) ?: [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && in_array($_POST['action'] ?? '', ['sc_merge_ignore', 'sc_merge_unignore'], true)) {
+    if ($_POST['action'] === 'sc_merge_unignore') $mgIgn = [];
+    else foreach (explode(';', (string)($_POST['keys'] ?? '')) as $k) {
+        $k = implode(',', ids(explode(',', $k)));
+        if ($k !== '' && !in_array($k, $mgIgn, true)) $mgIgn[] = $k;
+    }
+    set_setting('sc_merge_ignore', json_encode(array_values($mgIgn)));
+    flash($_POST['action'] === 'sc_merge_unignore' ? '已恢復所有略過的合併建議。' : '好，這些就不再建議合併。');
+    redirect(url('admin/scenarios.php'));
+}
 // 刪除選取的劇本／活動標籤（內容本身不會被刪，只是不再有這個標籤）
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok() && ($_POST['action'] ?? '') === 'sc_delete') {
     $n = delete_scenarios(ids(explode(',', (string)($_POST['ids'] ?? ''))));
@@ -69,189 +81,243 @@ usort($rows, function ($a, $b) { return ($b['odd'] <=> $a['odd']) ?: ($b['from']
 $nOdd = count(array_filter($rows, function ($r) { return $r['odd']; }));
 
 page_head('劇本／活動', ['admin' => true, 'active' => 'scenarios']);
+$mgKey = function ($g) { $a = array_map(function ($x) { return (int)$x['id']; }, $g['items']); sort($a); return implode(',', $a); };
+$mgAll = scenario_merge_groups($rows);
+$mg = array_values(array_filter($mgAll, function ($g) use ($mgKey, $mgIgn) { return !in_array($mgKey($g), $mgIgn, true); }));
+$nIgn = count($mgAll) - count($mg);
+$fmtSpan = function ($e) { return !$e['from'] ? '' : (($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from'])); };
 ?>
-<div class="head-row"><h1>劇本／活動 <small><?= count($rows) ?> 個</small></h1>
-  <div class="actions"><button type="button" class="btn ghost" id="bulkToggle">批次選取</button></div></div>
-<p class="dim">點一個劇本／活動，可以看到它底下所有圖片、影片、故事的日期，並直接修改。日期是估計的會用虛線框起來，和其他內容差超過半年的會用實線框起來，方便找出日期怪怪的內容。</p>
-<form method="post" id="scActForm" hidden><?= csrf_field() ?><input type="hidden" name="action" id="scActAct"><input type="hidden" name="ids" id="scActIds"><input type="hidden" name="name" id="scActName"></form>
-<form method="post" id="bulkForm">
-  <?= csrf_field() ?><input type="hidden" name="action" value="sc_merge"><input type="hidden" name="ids" id="bulkIds">
-  <div class="bulkbar" id="bulkbar" hidden>
-    <span>已選 <b id="selCount">0</b> 個</span>
-    <button type="button" class="btn ghost sm" id="selAllC">全選</button>
-    <button type="button" class="btn ghost sm" id="selNoneC">取消選取</button>
-    <span class="dim">統一改成</span><input name="name" id="bulkName" list="scNames" maxlength="100" placeholder="新的名稱" autocomplete="off">
-    <select id="bulkPick" aria-label="從現有劇本選一個">
-      <option value="">或從現有劇本選…</option>
-      <?php foreach ($rows as $e): ?><option value="<?= h($e['name']) ?>"><?= h($e['name']) ?>（<?= (int)$e['ns'] + (int)$e['nv'] + (int)$e['n'] ?>）</option><?php endforeach; ?>
-    </select>
-    <datalist id="scNames"><?php foreach ($rows as $e): ?><option value="<?= h($e['name']) ?>"><?php endforeach; ?></datalist>
-    <button class="btn primary sm" id="bulkGo">套用</button>
-    <button type="button" class="btn ghost sm" id="bulkDel">刪除選取的</button>
-    <button type="button" class="btn ghost sm" id="bulkClose">完成</button>
+<div class="head-row">
+  <h1>劇本／活動 <small><?= count($rows) ?> 個</small></h1>
+  <div class="actions">
+    <?php if ($mg || $nIgn): ?><button type="button" class="btn" id="mgBtn" aria-expanded="false">建議合併<?= $mg ? '（' . count($mg) . '）' : '' ?></button><?php endif; ?>
+    <a class="btn" href="<?= h(url('timeline.php')) ?>">前台時間線</a>
   </div>
+</div>
+<form method="post" id="scActForm" hidden><?= csrf_field() ?><input type="hidden" name="action" id="scActAct"><input type="hidden" name="ids" id="scActIds"><input type="hidden" name="name" id="scActName"></form>
+<datalist id="scNames"><?php foreach ($rows as $e): ?><option value="<?= h($e['name']) ?>"><?php endforeach; ?></datalist>
+<form class="filters" id="scFilt" onsubmit="return false">
+  <select id="scOdd" aria-label="日期">
+    <option value="">全部日期</option>
+    <option value="1">只看日期可疑的（<?= $nOdd ?>）</option>
+  </select>
+  <select id="scZ" aria-label="內容數量">
+    <option value="">全部內容數量</option>
+    <option value="hide0">隱藏沒有內容的</option>
+    <option value="only0">只看沒有內容的</option>
+  </select>
+  <select id="scSort" aria-label="排序">
+    <option value="">排序：日期可疑的在前</option>
+    <option value="new">排序：日期新→舊</option>
+    <option value="old">排序：日期舊→新</option>
+    <option value="name">排序：名稱</option>
+  </select>
+  <input type="search" id="scQ" placeholder="搜尋劇本名稱或角色…" autocomplete="off">
+  <a class="fclear" id="scClear" href="#" hidden>✕ 清除篩選</a>
+  <span class="dim" id="scCount"></span>
 </form>
-<?php $mg = scenario_merge_groups($rows); if ($mg): ?>
-<details class="panel" style="margin-bottom:12px">
-  <summary><b>建議合併</b>（<?= count($mg) ?> 組）<span class="dim">　名稱很像的劇本，確認後才會合併</span></summary>
+<?php if ($mg || $nIgn): ?>
+<div class="panel sc-merge" id="mgBox" hidden>
+  <div class="sc-merge-h"><b>建議合併</b>（<?= count($mg) ?> 組）<span class="dim">　名稱很像的劇本，確認後才會合併；不需要的按「不用合併」就不會再出現</span></div>
+  <form method="post" id="mgIgnForm" hidden><?= csrf_field() ?><input type="hidden" name="action" id="mgIgnAct" value="sc_merge_ignore"><input type="hidden" name="keys" id="mgIgnKeys"></form>
+  <div class="sc-merge-tools">
+    <?php if ($mg): ?><button type="button" class="btn sm" onclick="if(confirm('這 <?= count($mg) ?> 組都不用合併，以後不再建議？')){document.getElementById('mgIgnKeys').value=<?= h(json_encode(implode(';', array_map($mgKey, $mg)))) ?>;document.getElementById('mgIgnForm').submit();}">全部不用合併</button><?php endif; ?>
+    <?php if ($nIgn): ?><button type="button" class="btn sm ghost" onclick="document.getElementById('mgIgnAct').value='sc_merge_unignore';document.getElementById('mgIgnForm').submit();">恢復已略過的（<?= $nIgn ?>）</button><?php endif; ?>
+  </div>
   <?php foreach ($mg as $g): ?>
-  <form method="post" class="tlp-edit" style="align-items:center;border-top:1px solid var(--line,#ddd);padding-top:8px">
+  <form method="post" class="tlp-edit sc-merge-g">
     <?= csrf_field() ?><input type="hidden" name="action" value="sc_merge"><input type="hidden" name="ids" value="<?= h(implode(',', array_map(function ($x) { return (int)$x['id']; }, $g['items']))) ?>">
-    <div style="flex:1 1 260px">
+    <div class="sc-merge-n">
       <?php foreach ($g['items'] as $x): ?><div><b><?= h($x['name']) ?></b> <span class="dim"><?= (int)$x['ns'] + (int)$x['nv'] + (int)$x['n'] ?> 筆內容<?= $x['from'] ? '・' . date('Y-m-d', $x['from']) : '' ?></span></div><?php endforeach; ?>
       <div class="dim"><?= h(implode('；', $g['why'])) ?></div>
     </div>
     <select name="name" aria-label="合併成"><?php foreach ($g['items'] as $x): ?><option value="<?= h($x['name']) ?>">合併成「<?= h($x['name']) ?>」</option><?php endforeach; ?></select>
     <button class="btn sm primary" onclick="return confirm('要把這 <?= count($g['items']) ?> 個劇本合併成一個嗎？')">合併</button>
+    <button type="button" class="btn sm ghost" onclick="document.getElementById('mgIgnKeys').value='<?= h($mgKey($g)) ?>';document.getElementById('mgIgnForm').submit();">不用合併</button>
   </form>
   <?php endforeach; ?>
-</details>
-<?php endif; ?>
-<form class="filters fbar" onsubmit="return false">
-  <input type="search" class="fq" id="scQ" placeholder="搜尋劇本名稱或角色…" autocomplete="off">
-  <label class="check"><input type="checkbox" id="scOdd"> 只看日期可疑的（<?= $nOdd ?>）</label>
-  <select id="scZ" aria-label="內容數量篩選">
-    <option value="">全部事件</option>
-    <option value="hide0">隱藏沒有內容的</option>
-    <option value="only0">只看沒有內容的</option>
-  </select>
-  <select id="scSort" aria-label="排序">
-    <option value="">預設（日期可疑的在前）</option>
-    <option value="new">日期：新→舊</option>
-    <option value="old">日期：舊→新</option>
-    <option value="name">名稱順序</option>
-  </select>
-  <span class="dim" id="scCount"></span>
-</form>
-<div class="sc-list">
-<?php $ord = 0; foreach ($rows as $e):
-    $span = !$e['from'] ? '沒有日期' : (($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']));
-    $info = ['id' => $e['id'], 'name' => $e['name'], 'url' => url('scenario.php?id=' . $e['id']),
-        'from' => $e['from'] ? date('Y-m-d', $e['from']) : '', 'to' => $e['to'] > $e['from'] ? date('Y-m-d', $e['to']) : '', 'approx' => $e['approx'],
-        'ns' => $e['ns'], 'nv' => $e['nv'], 'n' => $e['n'], 'chars' => $e['chars'], 'ign' => $e['ign']]; ?>
-  <button type="button" class="sc-row<?= $e['odd'] ? ' odd' : '' ?>" data-id="<?= (int)$e['id'] ?>" data-odd="<?= $e['odd'] ? 1 : 0 ?>" data-from="<?= (int)$e['from'] ?>" data-cnt="<?= (int)$e['ns'] + (int)$e['nv'] + (int)$e['n'] ?>" data-name="<?= h($e['name']) ?>" data-ord="<?= $ord++ ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', array_column($e['chars'], 'n'))) ?>" data-info="<?= h(json_encode($info, JSON_UNESCAPED_UNICODE)) ?>">
-    <b><?= h($e['name']) ?><?php if ($e['ign']): ?> <span class="sc-ign">已忽略日期差</span><?php endif; ?></b>
-    <span class="dim"><?php if ($e['odd']): ?><span class="tl-odd">日期差很多</span> <?php endif; ?><?= $e['approx'] ? '約 ' : '' ?><?= h($span) ?>・<?= $e['ns'] ?> 則故事・<?= $e['nv'] ?> 部影片・<?= $e['n'] ?> 張圖片<?= $e['est'] ? '・' . $e['est'] . ' 筆日期是估計的' : '' ?></span>
-  </button>
-<?php endforeach; ?>
 </div>
 <script>
-/* 批次選取：跟角色頁一樣——按「批次選取」後，點一下選取、Shift 連選、空白處拖曳框選；選好後在上面輸入新名稱，按「套用」統一改名（合併） */
+// 「建議合併」平常收起來，按頁首的按鈕才打開；開關狀態記在這個分頁
 (function () {
-  var list = document.querySelector('.sc-list'); if (!list) return;
-  var rows = [].slice.call(list.querySelectorAll('.sc-row'));
-  var bar = document.getElementById('bulkbar'), cnt = document.getElementById('selCount'), nameIn = document.getElementById('bulkName');
+  var b = document.getElementById('mgBtn'), box = document.getElementById('mgBox'); if (!b || !box) return;
+  function set(on) { box.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); b.classList.toggle('on', on); try { sessionStorage.setItem('mgOpen', on ? '1' : ''); } catch (e) {} }
+  b.addEventListener('click', function () { set(box.hidden); });
+  try { if (sessionStorage.getItem('mgOpen')) set(true); } catch (e) {}
+})();
+</script>
+<?php endif; ?>
+
+<?php if (!$rows): ?>
+  <p class="empty">還沒有劇本／活動。</p>
+<?php else: ?>
+<table class="tbl sc-tbl" id="scTbl">
+  <thead><tr><th>名稱</th><th>日期</th><th>角色</th><th>內容</th><th></th></tr></thead>
+  <tbody>
+  <?php $ord = 0; foreach ($rows as $e):
+      $cnt = (int)$e['ns'] + (int)$e['nv'] + (int)$e['n'];
+      $info = ['id' => $e['id'], 'name' => $e['name'], 'url' => url('scenario.php?id=' . $e['id']),
+          'from' => $e['from'] ? date('Y-m-d', $e['from']) : '', 'to' => $e['to'] > $e['from'] ? date('Y-m-d', $e['to']) : '', 'approx' => $e['approx'],
+          'ns' => $e['ns'], 'nv' => $e['nv'], 'n' => $e['n'], 'chars' => $e['chars'], 'ign' => $e['ign']]; ?>
+  <tr data-bid="<?= (int)$e['id'] ?>" data-odd="<?= $e['odd'] ? 1 : 0 ?>" data-from="<?= (int)$e['from'] ?>" data-cnt="<?= $cnt ?>" data-name="<?= h($e['name']) ?>" data-ord="<?= $ord++ ?>" data-text="<?= h($e['name'] . ' ' . implode(' ', array_column($e['chars'], 'n'))) ?>" data-info="<?= h(json_encode($info, JSON_UNESCAPED_UNICODE)) ?>">
+    <td><a class="sc-open" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>"><b><?= h($e['name']) ?></b></a><?php if ($e['ign']): ?> <span class="sc-ign">已忽略日期差</span><?php endif; ?><?php if ($e['odd']): ?> <span class="tl-odd">日期差很多</span><?php endif; ?></td>
+    <td class="dim nowrap"><?php $sp = $fmtSpan($e); ?><?= $sp === '' ? '沒有日期' : ($e['approx'] ? '約 ' : '') . h($sp) ?></td>
+    <td><?php if ($e['chars']): $cn = implode('、', array_column($e['chars'], 'n')); ?><span class="sc-chars" title="<?= h($cn) ?>"><?= h($cn) ?></span><?php else: ?><span class="dim">—</span><?php endif; ?></td>
+    <td class="dim sc-cnt"><?php if ($cnt): ?><span title="故事・影片・圖片"><?= $e['ns'] ?> 故事・<?= $e['nv'] ?> 影片・<?= $e['n'] ?> 圖片</span><?= $e['est'] ? '<small>' . (int)$e['est'] . ' 筆日期是估計的</small>' : '' ?><?php else: ?><span class="bad">沒有內容</span><?php endif; ?></td>
+    <td class="right">
+      <span class="ibar sm">
+        <button type="button" class="ib sc-edit" title="檢查日期、改名" aria-label="編輯"><?= icon('pen') ?></button>
+        <a class="ib" href="<?= h(url('scenario.php?id=' . (int)$e['id'])) ?>" target="_blank" rel="noopener" title="在前台開啟" aria-label="在前台開啟"><?= icon('ext') ?></a>
+        <button type="button" class="ib ib-danger sc-del" title="刪除這個標籤" aria-label="刪除"><?= icon('trash') ?></button>
+      </span>
+    </td>
+  </tr>
+  <?php endforeach; ?>
+  </tbody>
+</table>
+<?php endif; ?>
+<script>
+/* 批次面板：和故事、圖片頁一樣——每列左邊有勾選框（Shift 連選、空白處框選、Esc 取消），面板寬螢幕在右側、窄螢幕在上方，可收合 */
+document.addEventListener('DOMContentLoaded', function () {   // 等 admin.js（AdminKit）載入
+  var tbl = document.getElementById('scTbl'), K = window.AdminKit; if (!tbl || !K) return;
+  var rows = [].slice.call(tbl.querySelectorAll('tr[data-bid]'));
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
   function actSubmit(act, ids, name) {
     document.getElementById('scActAct').value = act; document.getElementById('scActIds').value = ids.join(','); document.getElementById('scActName').value = name || '';
     document.getElementById('scActForm').submit();
   }
   window.scActSubmit = actSubmit;
-  var bd = document.getElementById('bulkDel');
-  if (bd) bd.addEventListener('click', function () {
-    var ids = picked().map(function (r) { return r.getAttribute('data-id'); });
-    if (!ids.length) { alert('還沒選取任何劇本／活動'); return; }
-    if (confirm('要刪除選取的 ' + ids.length + ' 個劇本／活動標籤嗎？\n圖片、故事、影片本身不會被刪，只是不再有這個標籤。')) actSubmit('sc_delete', ids);
+  function nameOf(r) { return r.getAttribute('data-name'); }
+  // 每列的刪除鈕
+  rows.forEach(function (r) {
+    r.querySelector('.sc-del').addEventListener('click', function () {
+      if (confirm('要刪除「' + nameOf(r) + '」這個標籤嗎？\n圖片、故事、影片本身不會被刪，只是不再有這個標籤。')) actSubmit('sc_delete', [r.getAttribute('data-bid')]);
+    });
   });
-  var pick = document.getElementById('bulkPick');
-  if (pick) pick.addEventListener('change', function () { if (pick.value) { nameIn.value = pick.value; nameIn.focus(); } pick.value = ''; });   // 選了就填進名稱欄，按「套用」會併進那個劇本
-  var last = null, shiftDown = false;
+
+  var wrap = el('div', 'imgs-layout bulk-layout'); tbl.parentNode.insertBefore(wrap, tbl);
+  var bar = el('div', 'batchbar'); wrap.appendChild(bar); wrap.appendChild(tbl);
+  var sel = {}, last = null, shiftDown = false;
   document.addEventListener('keydown', function (e) { if (e.key === 'Shift') shiftDown = true; });
   document.addEventListener('keyup', function (e) { if (e.key === 'Shift') shiftDown = false; });
-  function vis() { return rows.filter(function (r) { return !r.hidden && r.offsetParent !== null; }); }
-  function picked() { return rows.filter(function (r) { return r.classList.contains('sel'); }); }
-  function upd() {
-    var p = picked(); cnt.textContent = p.length;
+  rows.forEach(function (r) { var c = el('input', 'bchk'); c.type = 'checkbox'; c.title = '選取（Shift 可連選）'; r.cells[0].insertBefore(c, r.cells[0].firstChild); });
+  function visible() { return rows.filter(function (r) { return !r.hidden && r.offsetParent !== null; }); }
+  function picked() { return rows.filter(function (r) { return sel[r.getAttribute('data-bid')]; }); }
+  function count() { return Object.keys(sel).length; }
+  var cnt = el('b', '', '0');
+  function refresh() {
+    rows.forEach(function (r) { var on = !!sel[r.getAttribute('data-bid')]; r.classList.toggle('bsel', on); r.querySelector('.bchk').checked = on; });
+    cnt.textContent = count(); bar.classList.toggle('on', count() > 0);
     // 建議名稱：選到的裡面內容最多的那個
     var best = null, bn = -1;
-    p.forEach(function (r) { var d = {}; try { d = JSON.parse(r.getAttribute('data-info')); } catch (e) {} var n = (d.n || 0) + (d.ns || 0) + (d.nv || 0); if (n > bn) { bn = n; best = d.name; } });
-    nameIn.placeholder = best ? '新的名稱（例如：' + best + '）' : '新的名稱';
+    picked().forEach(function (r) { var n = +r.getAttribute('data-cnt'); if (n > bn) { bn = n; best = nameOf(r); } });
+    ni.placeholder = best ? '新的名稱（例如：' + best + '）' : '新的名稱';
   }
-  function on() { return list.classList.contains('bulk'); }
-  function setBulk(v) { list.classList.toggle('bulk', v); bar.hidden = !v; if (!v) { rows.forEach(function (r) { r.classList.remove('sel'); }); last = null; upd(); } }
-  document.getElementById('bulkToggle').onclick = function () { setBulk(!on()); };
-  document.getElementById('bulkClose').onclick = function () { setBulk(false); };
-  document.getElementById('selAllC').onclick = function () { vis().forEach(function (r) { r.classList.add('sel'); }); upd(); };
-  document.getElementById('selNoneC').onclick = function () { rows.forEach(function (r) { r.classList.remove('sel'); }); upd(); };
-  // 批次模式下，點一下是選取，不開詳細視窗（用 capture 先攔下來）
-  list.addEventListener('click', function (e) {
-    if (!on()) return;
-    var row = e.target.closest ? e.target.closest('.sc-row') : null; if (!row) return;
-    e.preventDefault(); e.stopPropagation();
-    var val = !row.classList.contains('sel');
-    if ((e.shiftKey || shiftDown) && last && last !== row) {
-      var all = vis(), x = all.indexOf(last), y = all.indexOf(row);
-      if (x >= 0 && y >= 0) for (var i = Math.min(x, y); i <= Math.max(x, y); i++) all[i].classList.toggle('sel', val);
-    } else row.classList.toggle('sel', val);
-    last = row; upd();
+  function toggleRange(r, val) {
+    if ((shiftDown) && last && last !== r) {
+      var all = visible(), a = all.indexOf(last), z = all.indexOf(r);
+      if (a >= 0 && z >= 0) for (var i = Math.min(a, z); i <= Math.max(a, z); i++) { var k = all[i].getAttribute('data-bid'); if (val) sel[k] = true; else delete sel[k]; }
+    } else { var id = r.getAttribute('data-bid'); if (val) sel[id] = true; else delete sel[id]; }
+    last = r; refresh();
+  }
+  tbl.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains('bchk')) { e.stopPropagation(); toggleRange(t.closest('tr'), t.checked); return; }
+    if (t.closest('a, button, input, select, label')) return;
+    var r = t.closest('tr[data-bid]'); if (!r) return;
+    if (window.getSelection && String(window.getSelection())) return;
+    toggleRange(r, !sel[r.getAttribute('data-bid')]);
   }, true);
-  document.addEventListener('DOMContentLoaded', function () {
-    window.AdminKit.bandSelect({
-      skip: '.sc-row, .bulkbar', enabled: on, items: vis,
-      get: function (r) { return r.classList.contains('sel'); },
-      set: function (r, v) { r.classList.toggle('sel', v); },
-      done: upd
-    });
-  });
-  document.getElementById('bulkForm').addEventListener('submit', function (e) {
-    var p = picked(), nm = nameIn.value.trim();
-    if (!p.length) { e.preventDefault(); alert('請先選取劇本／活動'); return; }
-    if (!nm) { e.preventDefault(); alert('請輸入要統一成的名稱'); nameIn.focus(); return; }
-    var names = p.slice(0, 6).map(function (r) { return '「' + JSON.parse(r.getAttribute('data-info')).name + '」'; }).join('、') + (p.length > 6 ? ' 等 ' + p.length + ' 個' : '');
-    var msg = p.length === 1 ? '把 ' + names + ' 改名為「' + nm + '」？' : '把 ' + names + ' 統一成「' + nm + '」？\n\n它們底下的圖片、故事、影片、角色會全部合併到「' + nm + '」，舊的名稱會消失，無法復原。';
-    if (!confirm(msg)) { e.preventDefault(); return; }
-    document.getElementById('bulkIds').value = p.map(function (r) { return r.getAttribute('data-id'); }).join(',');
-  });
-})();
+  K.bandSelect({ skip: '[data-bid], .batchbar', items: visible,
+    get: function (r) { return !!sel[r.getAttribute('data-bid')]; },
+    set: function (r, v) { var k = r.getAttribute('data-bid'); if (v) sel[k] = true; else delete sel[k]; },
+    done: refresh });
+
+  // 面板：選取資訊列
+  var info = el('div', 'sel-info');
+  info.appendChild(cnt); info.appendChild(document.createTextNode(' 個已選　'));
+  var all = el('button', 'link', '全選本頁'); all.type = 'button';
+  all.onclick = function () { visible().forEach(function (r) { sel[r.getAttribute('data-bid')] = true; }); refresh(); };
+  var none = el('button', 'btn sm', '取消選取'); none.type = 'button'; none.title = '快捷鍵 Esc';
+  none.onclick = function () { sel = {}; refresh(); };
+  var tgl = el('button', 'btn sm', '收合 ▴'); tgl.type = 'button';
+  info.appendChild(all); info.appendChild(document.createTextNode('　')); info.appendChild(none); info.appendChild(tgl);
+  bar.appendChild(info);
+  var tools = el('div', 'batch-tools'); bar.appendChild(tools);
+  // 統一名稱（選一個＝改名；選多個＝合併）
+  var r1 = el('div', 'brow'); r1.appendChild(el('span', 'blab', '名稱'));
+  var ni = el('input'); ni.maxLength = 100; ni.autocomplete = 'off'; ni.setAttribute('list', 'scNames'); ni.placeholder = '新的名稱';
+  var go = el('button', 'btn sm primary', '統一成這個名稱'); go.type = 'button';
+  r1.appendChild(ni); r1.appendChild(go); tools.appendChild(r1);
+  var r2 = el('div', 'brow'); r2.appendChild(el('span', 'blab', ''));
+  var pk = el('select'); pk.appendChild(new Option('或從現有劇本選…', ''));
+  rows.slice().sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b), 'zh-Hant'); }).forEach(function (r) { pk.appendChild(new Option(nameOf(r) + '（' + r.getAttribute('data-cnt') + '）', nameOf(r))); });
+  pk.onchange = function () { if (pk.value) { ni.value = pk.value; ni.focus(); } pk.value = ''; };
+  r2.appendChild(pk); tools.appendChild(r2);
+  var r3 = el('div', 'brow'); r3.appendChild(el('span', 'blab', ''));
+  var db = el('button', 'btn sm danger', '刪除選取的標籤'); db.type = 'button';
+  r3.appendChild(db); tools.appendChild(r3);
+  var msg = el('div', 'dim bb-msg', '選一個＝改名；選好幾個＝合併成同一個（底下的圖片、故事、影片、角色會一起合併）。刪除只拿掉標籤，內容本身不會被刪。');
+  tools.appendChild(msg);
+  go.onclick = function () {
+    var p = picked(), nm = ni.value.trim();
+    if (!p.length) { alert('請先勾選劇本／活動'); return; }
+    if (!nm) { alert('請輸入要統一成的名稱'); ni.focus(); return; }
+    var names = p.slice(0, 6).map(function (r) { return '「' + nameOf(r) + '」'; }).join('、') + (p.length > 6 ? ' 等 ' + p.length + ' 個' : '');
+    var q = p.length === 1 ? '把 ' + names + ' 改名為「' + nm + '」？' : '把 ' + names + ' 統一成「' + nm + '」？\n\n它們底下的圖片、故事、影片、角色會全部合併到「' + nm + '」，舊的名稱會消失，無法復原。';
+    if (confirm(q)) actSubmit('sc_merge', p.map(function (r) { return r.getAttribute('data-bid'); }), nm);
+  };
+  db.onclick = function () {
+    var ids = picked().map(function (r) { return r.getAttribute('data-bid'); });
+    if (!ids.length) { alert('請先勾選劇本／活動'); return; }
+    if (confirm('要刪除選取的 ' + ids.length + ' 個劇本／活動標籤嗎？\n圖片、故事、影片本身不會被刪，只是不再有這個標籤。')) actSubmit('sc_delete', ids);
+  };
+  // 收合：和其他後台頁共用同一個設定
+  var isOpen = null; try { isOpen = localStorage.getItem('bulkOpen'); } catch (e) {}
+  isOpen = isOpen === null ? window.innerWidth >= 1100 : isOpen === '1';
+  function applyOpen() { wrap.classList.toggle('collapsed', !isOpen); tgl.textContent = isOpen ? '收合 ▴' : '批次編輯 ▾'; }
+  tgl.onclick = function () { isOpen = !isOpen; applyOpen(); try { localStorage.setItem('bulkOpen', isOpen ? '1' : '0'); } catch (e) {} };
+  applyOpen(); refresh();
+});
 </script>
 <script>
+/* 篩選與排序：只在這一頁裡切換，不重新載入；記在這個分頁裡，改名、合併、刪除後條件不變 */
 (function () {
-  var q = document.getElementById('scQ'), od = document.getElementById('scOdd'), cnt = document.getElementById('scCount');
-  var so = document.getElementById('scSort'), zs = document.getElementById('scZ');
-  if (so) so.addEventListener('change', function () {
-    var box = document.querySelector('.sc-list'), rs = [].slice.call(box.querySelectorAll('.sc-row')), v = so.value;
-    var f = function (r) { return parseInt(r.getAttribute('data-from'), 10) || 0; };
-    rs.sort(function (a, b) {
+  var tbl = document.getElementById('scTbl'); if (!tbl) return;
+  var body = tbl.tBodies[0], rows = [].slice.call(body.rows);
+  var q = document.getElementById('scQ'), od = document.getElementById('scOdd'), zs = document.getElementById('scZ'), so = document.getElementById('scSort');
+  var cnt = document.getElementById('scCount'), clr = document.getElementById('scClear');
+  function sort() {
+    var v = so.value, f = function (r) { return parseInt(r.getAttribute('data-from'), 10) || 0; };
+    rows.slice().sort(function (a, b) {
       if (v === 'name') return a.getAttribute('data-name').localeCompare(b.getAttribute('data-name'), 'zh-Hant');
-      if (v === 'new' || v === 'old') {
-        var x = f(a), y = f(b);
-        if (!x !== !y) return x ? -1 : 1;                       // 沒有日期的排最後
-        if (x !== y) return v === 'new' ? y - x : x - y;
-      }
+      if (v === 'new' || v === 'old') { var x = f(a), y = f(b); if (!x !== !y) return x ? -1 : 1; if (x !== y) return v === 'new' ? y - x : x - y; }
       return a.getAttribute('data-ord') - b.getAttribute('data-ord');
-    });
-    rs.forEach(function (r) { box.appendChild(r); });
-  });
-  var rows = [].slice.call(document.querySelectorAll('.sc-row'));
+    }).forEach(function (r) { body.appendChild(r); });
+  }
   function apply() {
-    var k = q.value.trim().toLowerCase(), n = 0;
+    var k = q.value.trim().toLowerCase(), n = 0, zv = zs.value;
     rows.forEach(function (r) {
-      var c = parseInt(r.getAttribute('data-cnt'), 10) || 0, zv = zs ? zs.value : '';
-      var ok = (!k || r.getAttribute('data-text').toLowerCase().indexOf(k) >= 0) && (!od.checked || r.getAttribute('data-odd') === '1') && (zv !== 'hide0' || c > 0) && (zv !== 'only0' || c === 0);
+      var c = parseInt(r.getAttribute('data-cnt'), 10) || 0;
+      var ok = (!k || r.getAttribute('data-text').toLowerCase().indexOf(k) >= 0) && (!od.value || r.getAttribute('data-odd') === '1') && (zv !== 'hide0' || c > 0) && (zv !== 'only0' || c === 0);
       r.hidden = !ok; if (ok) n++;
     });
-    cnt.textContent = (q.value || od.checked || (zs && zs.value)) ? n + ' 個符合' : '';
+    var act = !!(q.value || od.value || zv || so.value);
+    cnt.textContent = (q.value || od.value || zv) ? n + ' 個符合' : ''; clr.hidden = !act;
+    try { sessionStorage.setItem('scFilters', JSON.stringify({ q: q.value, odd: od.value, z: zv, s: so.value })); } catch (e) {}
   }
-  q.addEventListener('input', apply); od.addEventListener('change', apply); if (zs) zs.addEventListener('change', apply);
-  // 篩選與排序記在這個分頁裡：按「套用」（改名、合併、刪除）重新載入後，條件維持不變
-  var KEY = 'scFilters', SORTED = false;
-  function save() { try { sessionStorage.setItem(KEY, JSON.stringify({ q: q.value, odd: od.checked, z: zs ? zs.value : '', s: so ? so.value : '' })); } catch (e) {} }
-  [q, od, zs, so].forEach(function (x) { if (x) { x.addEventListener('input', save); x.addEventListener('change', save); } });
-  try {
-    var st = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    if (st) {
-      q.value = st.q || ''; od.checked = !!st.odd;
-      if (zs) zs.value = st.z || '';
-      if (so) { so.value = st.s || ''; if (so.value) so.dispatchEvent(new Event('change')); }
-      apply();
-    }
-  } catch (e) {}
+  q.addEventListener('input', apply); [od, zs].forEach(function (x) { x.addEventListener('change', apply); });
+  so.addEventListener('change', function () { sort(); apply(); });
+  clr.addEventListener('click', function (e) { e.preventDefault(); q.value = ''; od.value = ''; zs.value = ''; so.value = ''; sort(); apply(); });
+  try { var st = JSON.parse(sessionStorage.getItem('scFilters') || 'null'); if (st) { q.value = st.q || ''; od.value = st.odd ? '1' : ''; zs.value = st.z || ''; so.value = st.s || ''; } } catch (e) {}
+  sort(); apply();
 })();
 </script>
 <script>
 /* 點時間軸的方塊：看這個劇本／活動底下每一筆內容的日期；登入後可以直接改，用來找出日期怪怪的內容 */
 (function () {
   var ADMIN = true;
-  var items = [].slice.call(document.querySelectorAll('.sc-row[data-info]'));
+  var items = [].slice.call(document.querySelectorAll('#scTbl tr[data-info]'));
   if (!items.length) return;
   var ov = null, last = null, dirty = false;
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -261,7 +327,7 @@ page_head('劇本／活動', ['admin' => true, 'active' => 'scenarios']);
     if (!ov) return;
     ov.remove(); ov = null; document.removeEventListener('keydown', onKey);
     if (dirty) { dirty = false; location.reload(); return; }   // 改過日期：重新整理，時間軸才會照新日期排
-    if (last) last.focus();
+    if (last) { var f = last.querySelector('.sc-open'); if (f) f.focus(); }
   }
   function onKey(e) { if (e.key === 'Escape') close(); }
   function markIgn(row, on) {
@@ -396,12 +462,14 @@ page_head('劇本／活動', ['admin' => true, 'active' => 'scenarios']);
     }, function () { body.textContent = '載入失敗'; });
   }
 
-  items.forEach(function (a) {
-    a.addEventListener('click', function (e) {
-      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // 開新分頁等照常
-      e.preventDefault(); open(a);
+  items.forEach(function (row) {
+    // 點名稱或筆的圖示：開檢查日期、改名的視窗；按 Ctrl／中鍵點名稱則照常在新分頁開前台頁
+    row.querySelector('.sc-open').addEventListener('click', function (e) {
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); open(row);
     });
+    row.querySelector('.sc-edit').addEventListener('click', function () { open(row); });
   });
 })();
 </script>
-<?php page_foot(); ?>
+<?php page_foot(['assets/js/admin.js']); ?>

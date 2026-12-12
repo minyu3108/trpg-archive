@@ -175,7 +175,7 @@
      捲動時起點記在整頁座標上，先框到的不會掉。另有 Ctrl+A 全選、Esc 取消。
      o.items()：目前看得到的項目；o.get(項目)／o.set(項目, 是否選取)；o.done()：選取改變後更新畫面；
      o.skip：項目本身與面板的選擇器（不算空白）；o.enabled()：要不要啟用（選填） */
-  var NOT_BLANK = 'a, button, input, select, textarea, label, summary, details[open] > :not(summary), [contenteditable], .picker, .kindsel, .cmulti, audio, iframe, video, header, [draggable=true], .rubber, .lb, #lightbox, .modal, [role=dialog]';
+  var NOT_BLANK = 'a, button, input, select, textarea, label, summary, details[open] > :not(summary), [contenteditable], .picker, .kindsel, .cmulti, audio, iframe, video, header, [draggable=true], .rubber, .lb, #lightbox, .modal, [role=dialog], .fb, .fb-panel, .fb-pkg';   // 最後三個是毛球：抓毛球時不要開始框選
   function bandSelect(o) {
     var on = o.enabled || function () { return true; };
     var band = null, start = null, cur = null, base = [], moved = false, mod = false;

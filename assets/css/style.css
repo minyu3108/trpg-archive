@@ -1480,3 +1480,16 @@ html.is-busy, html.is-busy a, html.is-busy button { cursor: progress; }
 .pgroup.folded .pfold::before { transform: rotate(-45deg); margin-top: 6px; }
 .pgroup.folded > :not(h3) { display: none !important; }
 .pgroup.folded { gap: 0; }
+/* 後台劇本／活動：和故事頁一樣的表格 */
+.sc-tbl td { vertical-align: top; }
+.sc-tbl .sc-cnt { white-space: nowrap; font-size: .85rem; }
+.sc-tbl .sc-cnt small { display: block; }
+.sc-tbl .sc-chars { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* 角色很多時只顯示兩行，滑過去看全部 */
+.sc-tbl td:first-child { min-width: 9em; }
+.sc-tbl .nowrap { white-space: nowrap; }
+.sc-tbl .tl-odd, .sc-tbl .sc-ign { font-size: .78rem; }
+.sc-merge { margin-bottom: 12px; }
+.sc-merge-g { align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
+.sc-merge-n { flex: 1 1 260px; }
+.sc-merge-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+.sc-merge-h { margin-bottom: 2px; }

@@ -106,7 +106,7 @@ page_head('總覽', ['admin' => true, 'active' => 'dash']);
         }, 300);
       }
       [fi, fo, fb, ff, fg, fl, fc].forEach(function (x) { x.addEventListener('input', changed); });
-      document.getElementById('fbReset').addEventListener('click', function () { fi.value = '#ffffff'; fo.value = '#ffe07a'; fb.value = '#0b0b0e'; ff.value = 50; fg.value = 50; fl.value = 50; fc.value = 0; changed(); });
+      document.getElementById('fbReset').addEventListener('click', function () { fi.value = '#ffffff'; fo.value = '#ffe07a'; fb.value = '#ffffff'; ff.value = 500; fg.value = 50; fl.value = 35; fc.value = 0; changed(); });
       (function loop() { if (window.furballPaintTo && !document.hidden) window.furballPaintTo(pv); requestAnimationFrame(loop); })();
     })();
     // 個人化的每一塊都能折疊，折疊狀態記在這個瀏覽器
