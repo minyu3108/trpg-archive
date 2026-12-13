@@ -62,26 +62,31 @@ page_head($s ? '編輯故事' : '新增故事', ['admin' => true, 'active' => 's
 <h1><?= $s ? '編輯故事' : '新增故事' ?></h1>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 
-<form method="post" class="form wide">
+<form method="post" class="form wide ce-form">
   <?= csrf_field() ?><input type="hidden" name="back" value="<?= h($back) ?>">
-  <label>標題 *<input name="title" value="<?= h($v['title']) ?>" maxlength="200" required></label>
-  <div class="field"><span class="lbl">角色標籤</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode(array_values($selected))) ?>"></div></div>
-  <label>劇本／活動標籤（選填，多個用「、」分開；打字會跳出已有的劇本／活動）<input name="sc" value="<?= h($scText) ?>" list="scList" autocomplete="off" maxlength="300"></label>
-  <label>外部連結（Google 文件、噗浪、AO3 等，選填）<input name="url" type="url" value="<?= h($v['url']) ?>" placeholder="https://…"></label>
-  <label>日期（選填，列表依日期排序；沒填就用建立日）<input name="written_at" type="date" min="1000-01-01" max="9999-12-31" value="<?= h((string)$v['written_at']) ?>"></label>
-  <label>簡介（選填，會顯示在列表上）<textarea name="summary" rows="3"><?= h($v['summary']) ?></textarea></label>
+  <div class="ce-grid">
+    <label class="ce-wide">標題 *<input name="title" value="<?= h($v['title']) ?>" maxlength="200" required></label>
+    <div class="field ce-wide"><span class="lbl">角色</span><div class="picker" data-name="chars[]" data-selected="<?= h(json_encode(array_values($selected))) ?>"></div></div>
+    <label>劇本／活動<input name="sc" value="<?= h($scText) ?>" list="scList" autocomplete="off" maxlength="300" placeholder="多個用「、」分隔"></label>
+    <label title="列表依日期排序；沒填就用建立日">日期<input name="written_at" type="date" min="1000-01-01" max="9999-12-31" value="<?= h((string)$v['written_at']) ?>"></label>
+    <label class="ce-wide">外部連結<input name="url" type="url" value="<?= h($v['url']) ?>" placeholder="Google 文件、噗浪、AO3 等，可不填"></label>
+    <label class="ce-wide">簡介<textarea name="summary" rows="2" placeholder="會顯示在列表上，可不填"><?= h($v['summary']) ?></textarea></label>
+  </div>
+  <details class="ce-more"<?= $simInit ? ' open' : '' ?>>
+    <summary>配圖與背景<?= $simInit ? '<span class="ce-has">（有 ' . count($simInit) . ' 張）</span>' : '' ?></summary>
   <div class="field simbox" id="simBox" data-init="<?= h(json_encode($simInit, JSON_UNESCAPED_UNICODE)) ?>" data-story="<?= $s ? h(url('story.php?id=' . $id)) : '' ?>">
-    <span class="lbl">背景（選填）：鋪在整頁後面，可以疊很多層，每層各自調整</span>
+    <span class="lbl">背景 <span class="dim">（鋪在整頁後面，可以疊很多層）</span></span>
     <div class="sim-bg"></div>
-    <span class="lbl">上方／右側的配圖（選填）</span>
+    <span class="lbl">上方／右側的配圖</span>
     <div class="siml sim-col"></div>
     <div class="actions"><button type="button" class="btn sm" id="simAdd">＋ 加一張圖</button></div>
-    <span class="lbl">插入圖片（選填）：挑一張就插到下面內文游標的位置</span>
+    <span class="lbl">插在內文裡的圖 <span class="dim">（插到內文游標的位置）</span></span>
     <div class="actions"><button type="button" class="btn sm" id="simIns">＋ 插入圖片到內文</button></div>
     <div class="siml sim-in"></div>
     <input type="hidden" name="sim" value="[]">
   </div>
-  <?= rich_editor_field('body', '站內全文（選填；有填的話，列表會連到站內閱讀頁。上方工具列可以改粗體、顏色、字級、標題等）', $v['body'], ['class' => 'story-body', 'sep' => 'p', 'file' => true, 'rows' => 18]) ?>
+  </details>
+  <?= rich_editor_field('body', '站內全文（有填的話，列表會連到站內閱讀頁）', $v['body'], ['class' => 'story-body', 'sep' => 'p', 'file' => true, 'rows' => 18]) ?>
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
 

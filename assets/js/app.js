@@ -4,7 +4,9 @@
   // 燈箱用的線條小圖示（和 inc/icons.php 同一套畫法）
   var ICON = (function () {
     var p = {
-      full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+      full: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+      fs: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+      fsx: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
       download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
       link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
       sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -869,9 +871,15 @@
     function reset() { s = 1; tx = 0; ty = 0; ptrs = {}; last = null; if (img) apply(); }
     function attach(el) {
       img = el;
-      img.addEventListener('wheel', function (e) {
+      // 滾輪／觸控板：滑鼠滾輪一格放大 1.2 倍；觸控板的雙指滑動、雙指捏合是很多個小量，照量連續縮放才順
+      var host = img.parentNode || img;
+      host.addEventListener('wheel', function (e) {
+        if (e.target !== img && (host.hidden || !host.classList.contains('fs') || (e.target.closest && e.target.closest('.lb-cap')))) return;
         e.preventDefault();
-        zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+        var dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        var notch = e.deltaMode === 1 || (!e.ctrlKey && e.deltaX === 0 && Math.abs(dy) >= 50 && Math.abs(dy) % 1 === 0);
+        var f = notch ? (dy < 0 ? 1.2 : 1 / 1.2) : Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.004));
+        zoomAt(e.clientX, e.clientY, f);
       }, { passive: false });
       img.addEventListener('dblclick', function (e) {
         e.preventDefault();
@@ -919,21 +927,68 @@
     box.hidden = true;
     var img = el('img'), cap = el('div', 'lb-cap');
     img.draggable = true;   // 用瀏覽器原本的拖曳：放大檢視的圖就是原始檔（GIF 會動），拖到 Discord、桌面都是整個檔案
-    zoom.attach(img);
     var close = el('button', 'lb-btn lb-close', '×'), prev = el('button', 'lb-btn lb-prev', '‹'), next = el('button', 'lb-btn lb-next', '›');
     [close, prev, next].forEach(function (b) { b.type = 'button'; });
     close.onclick = hide;
+    // 全螢幕時，滑鼠停 2 秒就把按鈕和說明藏起來，動一下再出現；點空白處可以馬上藏／叫出來
+    var idleT = 0, quiet = null;
+    function poke(e) {
+      if (quiet && e && e.type === 'mousemove') {   // 剛用點的藏起來：滑鼠要明顯移動才再出現
+        if (Math.abs(e.clientX - quiet.x) + Math.abs(e.clientY - quiet.y) < 40) return;
+      }
+      quiet = null;
+      box.classList.add('act'); clearTimeout(idleT); idleT = setTimeout(function () { box.classList.remove('act'); }, 2000);
+    }
+    box.addEventListener('mousemove', poke);
+    function zoneOf(x) { var w = box.clientWidth; return x < w / 3 ? 'l' : x > w * 2 / 3 ? 'r' : ''; }
+    box.addEventListener('mousemove', function (e) {   // 游標提示：空白處的左右區塊顯示左右箭頭
+      var z = box.classList.contains('fs') && e.target === box && tiles.length > 1 ? zoneOf(e.clientX) : '';
+      if (box.getAttribute('data-zone') !== z) box.setAttribute('data-zone', z);
+    });
+    box.addEventListener('lb:hideui', function (ev) { clearTimeout(idleT); if (box.classList.contains('act')) { box.classList.remove('act'); quiet = ev.detail; } else poke(); });
+    var onFs = function () {
+      if (fsEl() === box) box.classList.remove('pfs');
+      var on = fsEl() === box || box.classList.contains('pfs');
+      box.classList.toggle('fs', on);
+      var b = box.querySelector('.lbfs');
+      if (b) { b.innerHTML = ICON[on ? 'fsx' : 'fs']; b.title = on ? '離開全螢幕（F）' : '全螢幕（F）'; }
+      if (on) poke();
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    box.addEventListener('lb:pfs', onFs);
     prev.onclick = function (e) { e.stopPropagation(); go(-1); };
     next.onclick = function (e) { e.stopPropagation(); go(1); };
-    box.onclick = function (e) { if (e.target === box) hide(); };
+    box.onclick = function (e) {
+      if (e.target !== box) return;
+      if (box.classList.contains('fs') && !box.classList.contains('editing')) {
+        // 全螢幕：左邊三分之一上一張、右邊三分之一下一張，中間藏／叫出資訊
+        var z = zoneOf(e.clientX);
+        if (z && tiles.length > 1) go(z === 'l' ? -1 : 1);
+        else box.dispatchEvent(new CustomEvent('lb:hideui', { detail: { x: e.clientX, y: e.clientY } }));
+      } else hide();
+    };
     box.appendChild(img); box.appendChild(cap); box.appendChild(close); box.appendChild(prev); box.appendChild(next);
+    zoom.attach(img);   // 要等圖片放進 box 之後，全螢幕時在空白處滾動也能縮放
+    // 全螢幕時點一下圖片也能藏／叫出資訊；拖曳過、或其實是雙擊放大時不算
+    var downAt = null, clickT = 0;
+    img.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
+    img.addEventListener('click', function (e) {
+      if (!box.classList.contains('fs') || box.classList.contains('editing')) return;
+      if (downAt && Math.abs(e.clientX - downAt[0]) + Math.abs(e.clientY - downAt[1]) > 6) return;
+      var d = { x: e.clientX, y: e.clientY };
+      clearTimeout(clickT);
+      clickT = setTimeout(function () { box.dispatchEvent(new CustomEvent('lb:hideui', { detail: d })); }, 260);
+    });
+    img.addEventListener('dblclick', function () { clearTimeout(clickT); });
     document.body.appendChild(box);
     document.addEventListener('keydown', function (e) {
       if (box.hidden) return;
       var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '');
-      if (e.key === 'Escape') hide();
+      if (e.key === 'Escape') { if (box.classList.contains('pfs')) pseudoFs(false); else hide(); }
       else if (!typing && e.key === 'ArrowLeft') go(-1);
       else if (!typing && e.key === 'ArrowRight') go(1);
+      else if (!typing && (e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggleFs(); }
     });
   }
   function show(i) {
@@ -998,6 +1053,9 @@
     if (r2.childNodes.length) cap.appendChild(r2);
     var tail = el('div', 'lb-tools');
     function tool(cls, label, icon) { var a = el('a', 'lbt ' + cls); a.title = label; a.setAttribute('aria-label', label); a.innerHTML = ICON[icon]; tail.appendChild(a); return a; }
+    var fsOn = box.classList.contains('fs');
+    var fb = tool('lbfs', fsOn ? '離開全螢幕（F）' : '全螢幕（F）', fsOn ? 'fsx' : 'fs'); fb.href = '#';
+    fb.onclick = function (e) { e.preventDefault(); e.stopPropagation(); toggleFs(); };
     var o = tool('', '開啟原圖（新分頁）', 'full'); o.href = d.full; o.target = '_blank'; o.rel = 'noopener';
     // 下載原檔：拖曳被擋住時（例如對方程式用系統管理員身分執行），先下載再從資料夾拖過去最穩
     var dl = tool('', '下載原檔', 'download'); dl.href = d.full;
@@ -1014,7 +1072,20 @@
     // 讓快速編輯（quick.js）在說明文字下面加上編輯區
     document.dispatchEvent(new CustomEvent('lb:show', { detail: { tile: tiles[idx], data: d, cap: cap, box: box } }));
   }
-  function hide() { box.hidden = true; document.body.style.overflow = ''; zoom.reset(); }
+  function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  // 瀏覽器不肯進全螢幕時（例如被擋），退而求其次：鋪滿整個視窗、黑底、說明自動藏
+  function pseudoFs(on) { box.classList.toggle('pfs', on); box.dispatchEvent(new Event('lb:pfs')); }
+  function toggleFs() {
+    if (!box) return;
+    if (box.classList.contains('pfs')) { pseudoFs(false); return; }
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    var r = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (!r) { pseudoFs(true); return; }
+    try { var pr = r.call(box); if (pr && pr.catch) pr.catch(function () { pseudoFs(true); }); } catch (e) { pseudoFs(true); return; }
+    // 有些內嵌瀏覽器既不成功也不失敗，1 秒內沒進去就改用鋪滿視窗
+    setTimeout(function () { if (!fsEl() && !box.hidden && !box.classList.contains('pfs')) pseudoFs(true); }, 1000);
+  }
+  function hide() { if (fsEl() === box || box.classList.contains('pfs')) toggleFs(); box.hidden = true; document.body.style.overflow = ''; zoom.reset(); }
   function go(n) {
     // 版本切換隱藏起來的圖不在左右切換的範圍內
     for (var k = 1; k <= tiles.length; k++) {

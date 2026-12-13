@@ -84,25 +84,34 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
 <h1><?= $c ? '編輯角色' : '新增角色' ?></h1>
 <?php if ($err): ?><div class="flash err"><?= h($err) ?></div><?php endif; ?>
 
-<form method="post" enctype="multipart/form-data" class="form wide">
+<form method="post" enctype="multipart/form-data" class="form wide ce-form">
   <?= csrf_field() ?><input type="hidden" name="action" value="save">
-  <label>角色名稱 *<input name="name" value="<?= h($v['name']) ?>" maxlength="100" required></label>
-  <label>別名／英文名（選填）<input name="name_sub" value="<?= h($v['name_sub']) ?>" maxlength="100"></label>
-  <label>PL（玩家，一位）<input name="pl" id="plInput" value="<?= h($v['pl']) ?>" maxlength="100" placeholder="例如：小明"></label>
-  <?php if ($players): ?>
-  <div class="plpick" data-for="plInput"><span class="dim">已有的 PL：</span>
-    <?php foreach ($players as $p): ?><button type="button" class="chip" data-name="<?= h($p['name']) ?>"><?= h($p['name']) ?></button><?php endforeach; ?>
+  <div class="ce-grid">
+    <label>名稱 *<input name="name" value="<?= h($v['name']) ?>" maxlength="100" required></label>
+    <label>別名<input name="name_sub" value="<?= h($v['name_sub']) ?>" maxlength="100" placeholder="英文名等，可不填"></label>
+    <div class="ce-pl">
+      <label>PL<input name="pl" id="plInput" value="<?= h($v['pl']) ?>" maxlength="100" placeholder="一位"></label>
+      <?php if ($players): ?>
+      <div class="plpick" data-for="plInput">
+        <?php foreach ($players as $p): ?><button type="button" class="chip<?= $p['name'] === $v['pl'] ? ' on' : '' ?>" data-name="<?= h($p['name']) ?>"><?= h($p['name']) ?></button><?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+    </div>
+    <label>年齡<input name="age" id="ageInput" value="<?= h($v['age']) ?>" maxlength="30" placeholder="可不填"></label>
+    <div class="ce-wide">
+      <label>角色卡<span class="ce-inline"><input name="sheet_url" id="sheetUrl" type="url" value="<?= h($v['sheet_url']) ?>" placeholder="Google 試算表網址"><button type="button" class="btn sm" id="sheetRead" title="從試算表讀取名稱、PL、年齡與劇本（試算表要設成「知道連結的任何人可檢視」）">讀取</button></span></label>
+      <div class="sheet-read"><span class="dim" id="sheetMsg"></span></div>
+    </div>
+    <label>經歷過的劇本<textarea name="scs" id="scInput" rows="5" placeholder="一行一個，前面可加日期&#10;例如：2024-02-01 深海旅店"><?= h($v['scs']) ?></textarea></label>
+    <label>備註<textarea name="note" rows="5"><?= h($v['note']) ?></textarea></label>
   </div>
-  <?php endif; ?>
-  <label>角色卡連結（Google 試算表網址）<input name="sheet_url" id="sheetUrl" type="url" value="<?= h($v['sheet_url']) ?>" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
-  <div class="sheet-read"><button type="button" class="btn sm" id="sheetRead"title="從試算表讀取名稱、PL、年齡與劇本">讀取試算表</button> <span class="dim" id="sheetMsg">貼上網址時，若名稱還是空的會自動讀取（試算表要設成「知道連結的任何人可檢視」）</span></div>
-  <label>年齡（選填）<input name="age" id="ageInput" value="<?= h($v['age']) ?>" maxlength="30" placeholder="例如：24"></label>
-  <label>經歷過的劇本（選填，一行一個，前面可以加日期，例如 2024-02-01 深海旅店；有日期的會出現在角色頁的時間線。按上方「讀取試算表」會補上卡片裡的劇本和日期）<textarea name="scs" id="scInput" rows="4" placeholder="一行一個劇本名稱"><?= h($v['scs']) ?></textarea></label>
-  <label>備註（選填）<textarea name="note" rows="4"><?= h($v['note']) ?></textarea></label>
-  <label>排序（數字小的在前面，相同則依建立順序）<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>"></label>
+
+  <details class="ce-more"<?= $c ? '' : ' open' ?>>
+    <summary>更多：相關連結<?= $myLinks ? '（' . count($myLinks) . '）' : '' ?>、立繪、排序</summary>
+  <label class="ce-sort">排序<input name="sort_order" type="number" value="<?= (int)$v['sort_order'] ?>" title="數字小的在前面，相同則依建立順序"></label>
 
   <fieldset class="lkedit">
-    <legend>相關連結 <span class="dim" style="font-weight:normal">（會出現在角色頁；網站名稱空白會自動抓）</span></legend>
+    <legend>相關連結 <span class="dim" style="font-weight:normal">（名稱空白會自動抓）</span></legend>
     <input type="hidden" name="lk_present" value="1">
     <div id="lkRows">
       <?php foreach ($myLinks as $l): ?>
@@ -120,15 +129,16 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   </fieldset>
 
   <fieldset id="portraitBox">
-    <legend>立繪 <span class="dim" style="font-weight:normal">（可以把圖片拖到這頁任何地方）</span></legend>
+    <legend>立繪 <span class="dim" style="font-weight:normal">（也可以把圖片拖到這頁任何地方）</span></legend>
     <div class="cur-portrait" id="dropPreview" hidden><img alt=""><span class="loading">已選好新立繪，按「儲存」後生效。</span></div>
     <?php if ($c && $c['p_file']): ?>
       <div class="cur-portrait"><img src="<?= h(asset($c['p_thumb'] ?: $c['p_file'])) ?>" alt=""><span class="dim">目前的立繪。上傳或貼網址會取代它。</span></div>
     <?php endif; ?>
     <label>上傳圖片<input type="file" name="portrait_file" id="portraitFile" accept="image/*"></label>
     <label>或貼圖片網址<input name="portrait_url" id="portraitUrl" placeholder="https://…"></label>
-    <label class="check"><input type="checkbox" name="portrait_dl" value="1" checked> 網址圖片下載到本機（建議；取消勾選則只記錄連結）</label>
+    <label class="check"><input type="checkbox" name="portrait_dl" value="1" checked> 網址圖片下載到本機</label>
   </fieldset>
+  </details>
 
   <div class="actions"><button class="btn primary">儲存</button></div>
 </form>
@@ -143,7 +153,7 @@ page_head($c ? '編輯 ' . $c['name'] : '新增角色', ['admin' => true, 'activ
   <?php if ($c['p_file']): ?>
   <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="clear_portrait"><button class="btn ghost sm">取消立繪設定</button></form>
   <?php endif; ?>
-  <h2>這位角色標記的圖片（點擊跳到該圖片） <small><?= count($mine) ?><?= count($mine) >= 60 ? '+' : '' ?></small></h2>
+  <h2>已標記的圖片 <small><?= count($mine) ?><?= count($mine) >= 60 ? '+' : '' ?></small></h2>
   <?php if (!$mine): ?>
     <p class="empty">這位角色還沒有標記任何圖片。到<a href="<?= h(url('admin/images.php?c=none')) ?>">圖片整理</a>幫圖片加上這個角色後，就能在這裡選。</p>
   <?php else: ?>
@@ -160,7 +170,15 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('.plpick .chip');
   if (!b) return;
   document.getElementById(b.parentNode.getAttribute('data-for')).value = b.getAttribute('data-name');
+  [].forEach.call(b.parentNode.children, function (x) { x.classList.toggle('on', x === b); });
 });
+// 拖圖片當立繪、選了檔案或貼了網址時，把「更多」打開，才看得到預覽
+(function () {
+  var more = document.querySelector('.ce-more'); if (!more) return;
+  function open() { more.open = true; }
+  document.addEventListener('drop', open);
+  ['portraitFile', 'portraitUrl'].forEach(function (id) { var x = document.getElementById(id); if (x) x.addEventListener('change', open); });
+})();
 </script>
 <?php page_foot(['assets/js/admin.js']); ?>
 <script>

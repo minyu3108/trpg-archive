@@ -88,7 +88,7 @@ page_head($c['name'], ['theme' => $pageTheme]);
     <?php $ageTxt = trim((string)$c['age']); if ($c['pl'] || $ageTxt !== ''): ?><p class="pls"><?php if ($c['pl']): ?><span class="dim">PL</span> <?php foreach ($c['pl'] as $p): ?><a class="pl" href="<?= h(url('?pl=' . (int)$p['id'])) ?>"><?= h($p['name']) ?></a><?php endforeach; ?><?php endif; ?><?php if ($ageTxt !== ''): ?><?= $c['pl'] ? ' <span class="dim">・</span> ' : '' ?><span class="cage"><?= h($ageTxt) ?></span><?php endif; ?></p><?php endif; ?>
     <?php if ($tl): ?>
     <div class="ctl">
-      <div class="ctl-h"><span class="dim">時間軸</span> <small class="dim"><?= count($tl) ?> 個劇本／活動</small> <a class="dim relink" href="<?= h(url('timeline.php?c=' . $id)) ?>">完整時間軸 ›</a></div>
+      <div class="ctl-h"><span class="dim">時間軸</span> <a class="dim relink" href="<?= h(url('timeline.php?c=' . $id)) ?>">完整 ›</a></div>
       <ol class="ctl-l">
       <?php foreach ($tl as $e):
           $span = ($e['to'] - $e['from'] > 40 * 86400) ? date('Y-m', $e['from']) . ' ～ ' . date('Y-m', $e['to']) : date('Y-m-d', $e['from']); ?>
@@ -146,16 +146,18 @@ page_head($c['name'], ['theme' => $pageTheme]);
 <?php endforeach; endif; ?>
 
 <?php if ($bgms): ?>
-  <h2>BGM <small><?= count($bgms) ?></small> <button type="button" class="btn sm" data-bgm-all="play"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> 全部播放</button></h2>
+  <details class="kgroup" data-k="x_bgm" open><summary><h2>BGM <small><?= count($bgms) ?></small> <button type="button" class="btn sm" data-bgm-all="play"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> 全部播放</button></h2></summary>
   <div class="bgm-list" data-bgm-list><?php foreach ($bgms as $bb) echo bgm_row_html($bb, is_admin()); ?></div>
+  </details>
 <?php endif; ?>
 <?php if ($videos): ?>
-  <h2>影片 <small><?= count($videos) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/video.php?c=' . $id)) ?>">＋ 新增影片</a><?php endif; ?></h2>
+  <details class="kgroup" data-k="x_video" open><summary><h2>影片 <small><?= count($videos) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/video.php?c=' . $id)) ?>">＋ 新增影片</a><?php endif; ?></h2></summary>
   <div class="vgrid"><?php foreach ($videos as $vv) echo video_card_html($vv, is_admin()); ?></div>
+  </details>
 <?php endif; ?>
 
 <?php if ($stories || is_admin()): ?>
-  <h2>故事 <small><?= count($stories) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/story.php?c=' . $id)) ?>">＋ 新增故事</a><?php endif; ?></h2>
+  <details class="kgroup" data-k="x_story" open><summary><h2>故事 <small><?= count($stories) ?></small><?php if (is_admin()): ?> <a class="small-link" href="<?= h(url('admin/story.php?c=' . $id)) ?>">＋ 新增故事</a><?php endif; ?></h2></summary>
   <?php if (!$stories): ?>
     <p class="empty">這位角色還沒有故事。</p>
   <?php else: ?>
@@ -174,6 +176,7 @@ page_head($c['name'], ['theme' => $pageTheme]);
     <?php endforeach; ?>
   </div>
   <?php endif; ?>
+  </details>
 <?php endif; ?>
 <?php if (is_admin()):
     $pimgs = [];

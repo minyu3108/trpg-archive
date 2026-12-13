@@ -751,3 +751,25 @@
     };
   }
 })();
+
+/* 編輯頁的「儲存」：表單有改動時，儲存列固定在畫面下方，不用捲到最底才能按（沒改動時維持原樣，不佔畫面） */
+(function () {
+  [].forEach.call(document.querySelectorAll('form.form'), function (f) {
+    var kids = [].slice.call(f.children), act = null;
+    for (var i = kids.length - 1; i >= 0; i--) if (kids[i].classList.contains('actions')) { act = kids[i]; break; }
+    if (!act || !act.querySelector('.btn.primary')) return;
+    act.classList.add('savebar');
+    function mark(e) {
+      if (e && e.target && e.target.closest && e.target.closest('.savebar')) return;
+      f.classList.add('dirty');
+    }
+    f.addEventListener('input', mark);
+    f.addEventListener('change', mark);
+    // 標籤挑選器這類用程式改隱藏欄位的元件，不會觸發 input：點到裡面的選項也算改動
+    // 按了表單裡的一般按鈕（切換 PL、讀取試算表、新增／移除連結…）通常也會改內容，一律算改動
+    f.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.picker .chip, .picker .plist *, .chips *, [data-dirty], button[type=button], .chip')) mark(e); });
+    f.addEventListener('drop', mark);   // 拖圖片當立繪、拖曳調整連結順序
+    document.addEventListener('drop', function (e) { if (f.querySelector('#portraitBox') ) mark(e); });
+    f.addEventListener('submit', function () { f.classList.remove('dirty'); });
+  });
+})();

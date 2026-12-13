@@ -2,7 +2,7 @@
 /** 共用初始化：工作階段、資料庫連線、通用函式、版面 */
 define('ROOT', dirname(__DIR__));
 const SITE_TITLE = '角色資料庫';
-const APP_VERSION = '1.28.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
+const APP_VERSION = '1.29.0';          // 發新版時改這裡，GitHub Release 的標籤用 v1.2.0 這種格式
 const UPDATE_REPO = 'minyu3108/trpg-archive';   // 後台「檢查更新」去這個倉庫找最新版
 const KINDS = ['portrait' => '立繪', 'setting' => '角色設定', 'art' => '插圖', 'doodle' => '塗鴉', 'text' => '文字', 'screenshot' => '截圖', 'element' => '元件', 'bg' => '背景', 'other' => '其他'];
 
@@ -369,7 +369,7 @@ function backup_tabs($active) {
         return '<a href="' . h(url($href)) . '"' . ($active === $key ? ' class="on"' : '') . '>' . h($label) . '</a>';
     };
     $sp = '<span class="tsep"></span>';
-    return '<div class="tabs">' . $t('dash', 'admin/', '總覽') . $sp . $t('export', 'admin/export.php', '匯出') . $t('restore', 'admin/restore.php', '匯入（回檔）') . $t('auto', 'admin/autobackup.php', '自動備份') . $sp . $t('pw', 'admin/account.php', '登入密碼') . '</div>';
+    return '<div class="tabs">' . $t('dash', 'admin/', '總覽') . $sp . $t('export', 'admin/export.php', '匯出') . $t('restore', 'admin/restore.php', '匯入（回檔）') . $t('merge', 'admin/merge.php', '合併匯入') . $t('auto', 'admin/autobackup.php', '自動備份') . $sp . $t('pw', 'admin/account.php', '登入密碼') . '</div>';
 }
 
 /** 去掉頭尾的空白與常見分隔符號（UTF-8 安全；內建 trim 以位元組處理，會破壞全形字元） */

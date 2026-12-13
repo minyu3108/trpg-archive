@@ -257,24 +257,32 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
   <div id="folderOpts" hidden>
     <fieldset>
       <legend>匯出什麼</legend>
-      <label class="check"><input type="checkbox" name="what[]" value="images" checked> 圖片（<?= $totalImgs ?> 張），依角色分資料夾</label>
+      <label class="check"><input type="checkbox" name="what[]" value="images" checked> 圖片（<span id="imgTotal"><?= $totalImgs ?></span> 張），依角色分資料夾</label>
       <label class="check"><input type="checkbox" name="what[]" value="chars" checked> 角色清單（CSV：名稱、別名、PL、角色卡連結、備註）</label>
       <label class="check"><input type="checkbox" name="what[]" value="stories" checked> 故事（<?= $totalStories ?> 則；清單 CSV，有站內全文的另存文字檔）</label>
       <label class="check"><input type="checkbox" name="what[]" value="json"> 完整資料（JSON，所有資料表，給程式處理用）</label>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="fs-scope">
       <legend>範圍</legend>
       <label class="check"><input type="radio" name="scope" value="all" checked> 全部角色</label>
-      <label class="check"><input type="radio" name="scope" value="sel"> 只匯出勾選的角色（<a href="#" id="selAll">全選</a>／<a href="#" id="selNone">全不選</a>）</label>
-      <div class="exp-chars">
-        <?php foreach ($chars as $c): ?>
-          <label class="check"><input type="checkbox" name="chars[]" value="<?= (int)$c['id'] ?>"> <?= h($c['name']) ?> <span class="dim"><?= (int)$c['img_count'] ?></span></label>
-        <?php endforeach; ?>
+      <label class="check"><input type="radio" name="scope" value="sel"> 只匯出勾選的角色 <b class="exp-selN" id="selN"></b></label>
+      <div class="exp-pick" id="expPick">
+        <div class="exp-pick-bar">
+          <input type="search" id="chQ" placeholder="搜尋角色或 PL…" autocomplete="off">
+          <?php $plSet = []; foreach ($chars as $c) foreach ($c['pl'] as $p) $plSet[$p['name']] = ($plSet[$p['name']] ?? 0) + 1; ksort($plSet); ?>
+          <select id="chPl" aria-label="PL"><option value="">全部 PL</option><?php foreach ($plSet as $pn => $pc): ?><option value="<?= h($pn) ?>"><?= h($pn) ?>（<?= $pc ?>）</option><?php endforeach; ?></select>
+          <a href="#" id="selAll">全選看得到的</a><a href="#" id="selNone">全不選</a>
+        </div>
+        <div class="exp-chars">
+          <?php foreach ($chars as $c): $pln = array_column($c['pl'], 'name'); ?>
+            <label class="check" data-q="<?= h(mb_strtolower($c['name'] . ' ' . $c['name_sub'] . ' ' . implode(' ', $pln))) ?>" data-pl="<?= h('|' . implode('|', $pln) . '|') ?>"><input type="checkbox" name="chars[]" value="<?= (int)$c['id'] ?>"> <span class="exp-cn"><?= h($c['name']) ?></span> <span class="dim" data-cnt="<?= (int)$c['id'] ?>"><?= (int)$c['img_count'] ?></span></label>
+          <?php endforeach; ?>
+        </div>
       </div>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="fs-imgopt">
       <legend>圖片選項</legend>
       <div>類型：
         <?php foreach (KINDS as $k => $lab): ?><label class="check inl"><input type="checkbox" name="kinds[]" value="<?= h($k) ?>" checked> <?= h($lab) ?></label> <?php endforeach; ?>
@@ -282,15 +290,34 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
       <label class="check"><input type="checkbox" name="kind_sub" value="1"> 再依類型分子資料夾</label>
       <label class="check" title="舊圖片沒有留下檔名，會用標題代替"><input type="checkbox" name="orig_name" value="1"> 使用原本的檔名</label>
       <label class="check" title="預設會複製到每位角色的資料夾"><input type="checkbox" name="single" value="1"> 多位角色共用的圖只放一份（放在排序最前面的那位角色的資料夾）</label>
-      <label class="check"><input type="checkbox" name="untagged" value="1" checked> 包含未標記角色的圖片</label>
+      <label class="check"><input type="checkbox" name="untagged" value="1"> 包含未標記角色的圖片</label>
     </fieldset>
   </div>
 
-  <p class="dim" id="estimate"></p>
-  <div class="actions"><button class="btn primary big" id="dlBtn">下載完整備份 .zip</button></div>
+  <div class="exp-foot">
+    <span class="dim" id="estimate"></span>
+    <button class="btn primary" id="dlBtn">下載完整備份 .zip</button>
+  </div>
 </form>
 <style>
-  .exp-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 14px; max-height: 240px; overflow-y: auto; padding: 8px 4px; }
+  #expForm fieldset { background: var(--panel); margin: 0 0 12px; }
+  #folderOpts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 12px; align-items: start; }
+  #folderOpts[hidden] { display: none; }
+  #folderOpts .fs-scope { grid-column: 1 / -1; order: 3; }
+  .exp-pick { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .exp-pick-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 6px; }
+  .exp-pick-bar input { flex: 1 1 180px; min-width: 0; }
+  .exp-pick-bar select { flex: 0 1 auto; max-width: 180px; }
+  .exp-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 14px; max-height: 300px; overflow-y: auto; padding: 4px 2px; }
+  .exp-chars .check { min-width: 0; }
+  .exp-chars .exp-cn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .exp-chars .check:has(input:checked) .exp-cn { font-weight: 600; }
+  .exp-chars .check[hidden] { display: none; }
+  .exp-pick.off { opacity: .55; }
+  .exp-selN { color: var(--accent); font-weight: 600; }
+  .exp-foot { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-wrap: wrap; margin-top: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel-solid) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 -4px 14px rgba(0,0,0,.12); }   /* 固定在底部，不管介面透明度設多少都要看得清楚 */
+  .exp-foot #estimate { flex: 1 1 220px; }
+  #folderOpts.noimg .fs-imgopt { opacity: .45; pointer-events: none; }
   .check.inl { display: inline-flex; margin-right: 12px; }
   .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0 0 16px; }
   .mode { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 12px 38px; cursor: pointer; position: relative; background: var(--panel); }
@@ -301,7 +328,7 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
 </style>
 <script>
 (function () {
-  var IMGS = <?= json_encode($estImgs) ?>, BACKUP = <?= (int)$backupBytes ?>;
+  var IMGS = <?= json_encode($estImgs) ?>, BACKUP = <?= (int)$backupBytes ?>, ORDER = <?= json_encode(array_map(function ($c) { return (int)$c['id']; }, $chars)) ?>;
   var form = document.getElementById('expForm'), out = document.getElementById('estimate');
   function fmt(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
   function calc() {
@@ -326,7 +353,30 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
     }
     out.textContent = '預估大小：約 ' + fmt(total) + note;
   }
-  form.addEventListener('change', calc); calc();
+  // 每位角色旁邊的張數：照目前勾的類型、「共用的圖只放一份」即時重算（就是那位角色資料夾裡會有幾張）
+  var rank = {}; ORDER.forEach(function (id, i) { rank[id] = i; });
+  var cntEls = {}; [].forEach.call(form.querySelectorAll('[data-cnt]'), function (e) { cntEls[e.getAttribute('data-cnt')] = e; });
+  function counts() {
+    var kinds = {}; [].forEach.call(form.querySelectorAll('input[name="kinds[]"]:checked'), function (i) { kinds[i.value] = true; });
+    var all = form.querySelector('input[name=scope][value=all]').checked, single = form.querySelector('input[name=single]').checked;
+    var sel = {}; [].forEach.call(form.querySelectorAll('input[name="chars[]"]:checked'), function (i) { sel[i.value] = true; });
+    var per = {}, tot = 0;
+    IMGS.forEach(function (im) {
+      if (!kinds[im[1]]) return;
+      tot++;
+      im[2].forEach(function (c) {
+        if (single) {   // 只放在「會被匯出的角色」裡排序最前面的那位；還沒勾的角色，當作勾了它來算
+          var first = true;
+          im[2].forEach(function (o) { if (o !== c && rank[o] < rank[c] && (all || sel[o])) first = false; });
+          if (!first) return;
+        }
+        per[c] = (per[c] || 0) + 1;
+      });
+    });
+    Object.keys(cntEls).forEach(function (id) { cntEls[id].textContent = per[id] || 0; });
+    var t = document.getElementById('imgTotal'); if (t) t.textContent = tot;
+  }
+  form.addEventListener('change', function () { counts(); calc(); }); counts(); calc();
 })();
 (function () {
   var opts = document.getElementById('folderOpts'), btn = document.getElementById('dlBtn');
@@ -339,12 +389,29 @@ page_head('匯出（備份）', ['admin' => true, 'active' => 'dash']);
   mode();
 })();
 (function () {
-  var boxes = [].slice.call(document.querySelectorAll('.exp-chars input'));
-  var sel = document.querySelector('input[name=scope][value=sel]');
-  function all(v) { boxes.forEach(function (b) { b.checked = v; }); if (v) sel.checked = true; document.getElementById('expForm').dispatchEvent(new Event('change', { bubbles: true })); }
-  document.getElementById('selAll').onclick = function (e) { e.preventDefault(); all(true); };
-  document.getElementById('selNone').onclick = function (e) { e.preventDefault(); all(false); };
-  boxes.forEach(function (b) { b.addEventListener('change', function () { if (b.checked) sel.checked = true; }); });
+  var labs = [].slice.call(document.querySelectorAll('.exp-chars .check')), form = document.getElementById('expForm');
+  var sel = document.querySelector('input[name=scope][value=sel]'), allR = document.querySelector('input[name=scope][value=all]');
+  var q = document.getElementById('chQ'), pl = document.getElementById('chPl'), selN = document.getElementById('selN'), pick = document.getElementById('expPick');
+  function boxOf(l) { return l.querySelector('input'); }
+  function changed() { form.dispatchEvent(new Event('change', { bubbles: true })); }
+  // 搜尋、PL 篩選：只是讓清單短一點，已經勾的不會被取消
+  function filt() {
+    var k = q.value.trim().toLowerCase(), p = pl.value;
+    labs.forEach(function (l) { l.hidden = !((!k || l.getAttribute('data-q').indexOf(k) >= 0) && (!p || l.getAttribute('data-pl').indexOf('|' + p + '|') >= 0)); });
+  }
+  q.addEventListener('input', filt); pl.addEventListener('change', filt);
+  function status() {
+    var n = labs.filter(function (l) { return boxOf(l).checked; }).length;
+    selN.textContent = n ? '（已選 ' + n + ' 位）' : '';
+    pick.classList.toggle('off', allR.checked);
+    document.getElementById('folderOpts').classList.toggle('noimg', !form.querySelector('input[name="what[]"][value=images]').checked);
+  }
+  function setVis(v) { labs.forEach(function (l) { if (!l.hidden) boxOf(l).checked = v; }); if (v) sel.checked = true; changed(); }
+  document.getElementById('selAll').onclick = function (e) { e.preventDefault(); setVis(true); };
+  document.getElementById('selNone').onclick = function (e) { e.preventDefault(); labs.forEach(function (l) { boxOf(l).checked = false; }); changed(); };
+  labs.forEach(function (l) { boxOf(l).addEventListener('change', function () { if (boxOf(l).checked) sel.checked = true; }); });
+  // 選了「全部角色」又去搜尋或勾角色，就自動切到「只匯出勾選的」
+  form.addEventListener('change', status); status();
 })();
 </script>
 <?php page_foot(); ?>
